@@ -2,10 +2,17 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>ペンギンファイター</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { touch-action:none; overscroll-behavior:none; -webkit-user-select:none;
+    user-select:none; -webkit-touch-callout:none; }
+  button { touch-action:manipulation; -webkit-user-select:none; user-select:none; }
+  #stage, #touch, .tbtn, canvas#game { touch-action:none; }
+  .overlay { touch-action:pan-y; } /* menu can scroll, but no pinch/double-tap zoom */
   html, body { margin:0; padding:0; background:#050b24; color:#fff;
     font-family:"Hiragino Maru Gothic ProN","M PLUS Rounded 1c","Hiragino Sans",sans-serif;
     overscroll-behavior:none; }
@@ -22,6 +29,49 @@
   .hbtn:active { transform:scale(.96); }
   #wrap { position:relative; width:min(1060px,100vw);
     width:min(1060px,100vw, calc((100dvh - 118px) * 16 / 9)); }
+  #stageInfo { position:absolute; top:15.5%; left:50%; transform:translateX(-50%); z-index:3;
+    font-weight:900; font-size:clamp(11px,2vw,16px); color:#eaf6ff; pointer-events:none;
+    background:rgba(5,12,40,.55); border-radius:999px; padding:2px 14px; white-space:nowrap; }
+  .overlay { overflow-y:auto; justify-content:flex-start; padding-top:18px; }
+  .modeRow,.stageRow,.selRow { display:flex; gap:7px; flex-wrap:wrap; justify-content:center; }
+  .modeBtn,.stageBtn,.selBtn { background:rgba(16,42,96,.88); color:#dff2ff;
+    border:2.5px solid rgba(140,210,255,.5); border-radius:999px; padding:7px 15px;
+    font-weight:800; font-size:clamp(12px,2.2vw,16px); cursor:pointer; }
+  .modeBtn.sel,.stageBtn.sel,.selBtn.sel { border-color:#ffd94d; color:#ffd94d; background:rgba(90,64,8,.88); }
+  .charCard { position:relative; }
+  .charCard.locked canvas { filter:grayscale(.85) brightness(.62); }
+  .charCard .lock { position:absolute; inset:auto 4px 26px 4px; font-weight:900; font-size:13px;
+    color:#ffd94d; text-shadow:0 2px 4px #000; }
+  .charCard .sp { font-size:10.5px; opacity:.92; line-height:1.25; min-height:26px; }
+  #menuInfo { font-size:clamp(12px,2.1vw,15px); line-height:1.55; background:rgba(8,24,64,.72);
+    border:1.5px solid rgba(140,210,255,.4); border-radius:12px; padding:7px 16px; max-width:96%; }
+  #menuMsg { color:#ffd94d; font-weight:800; min-height:1.2em; }
+  .tcluster { display:contents; }
+  .tgroup.atkGroup { flex-wrap:wrap; justify-content:flex-end; max-width:46vw; }
+  .tbtn.super { background:rgba(120,40,160,.6); border-color:#e3a6ff; }
+  .tbtn.super.ready { box-shadow:0 0 20px rgba(227,166,255,1); animation:gpulse .45s infinite alternate; }
+  .tbtn.throw { background:rgba(30,120,80,.55); border-color:#8fffc9; }
+  body.versus .tcluster { display:flex; width:49.5%; justify-content:space-between; align-items:flex-end; gap:4px; }
+  body.versus .tgroup { flex-wrap:wrap; max-width:49%; gap:5px; }
+  body.versus .tgroup.atkGroup { max-width:52%; }
+  body.versus .tbtn { width:clamp(40px,7.2vw,62px); height:clamp(40px,7.2vw,62px); font-size:clamp(15px,2.8vw,23px); }
+  #wrap:fullscreen { width:100vw; height:100dvh; display:flex; align-items:center; justify-content:center; background:#050b24; }
+  #wrap:fullscreen #stage { width:min(100vw, calc(100dvh * 16 / 9)); }
+  @media (orientation:landscape) and (max-height:520px) {
+    header { padding:2px 10px 0; } header h1 { font-size:17px; } header .sub { display:none; }
+    #wrap { width:min(1060px,100vw, calc((100dvh - 40px) * 16 / 9)); }
+    #help { display:none; }
+    .tbtn { width:clamp(46px,9.5vw,68px); height:clamp(46px,9.5vw,68px); }
+    body.versus .tbtn { width:clamp(38px,6.4vw,54px); height:clamp(38px,6.4vw,54px); }
+    .overlay { padding-top:6px; gap:5px; }
+    .overlay h2 { font-size:22px; }
+    .charCard { width:13.5vw; padding:2px 3px 1px; }
+    .charCard canvas { height:50px; object-fit:contain; }
+    .charCard .sp { min-height:0; font-size:9.5px; }
+    .charCard .lock { bottom:22px; font-size:11px; }
+    .bigBtn { padding:8px 34px; font-size:19px; }
+    #menuInfo { padding:4px 10px; font-size:11.5px; }
+  }
   @media (orientation:portrait) { #wrap { width:100vw; } }
   #stage { position:relative; width:100%; aspect-ratio:16/9; border-radius:14px; overflow:hidden;
     box-shadow:0 10px 40px rgba(0,0,0,.55), inset 0 0 0 2px rgba(150,220,255,.35); background:#0a1c44; }
@@ -120,8 +170,10 @@
 <body>
 <header>
   <h1>🐧 ペンギンファイター</h1>
-  <span class="sub">ボスペンギンと対戦！2本先取</span>
+  <span class="sub">アーケード/2人対戦/トレーニング・2本先取</span>
   <span class="sp"></span>
+  <button class="hbtn" id="dummyBtn" type="button" style="display:none">ダミー:止まる</button>
+  <button class="hbtn" id="fsBtn" type="button">⛶ 全画面</button>
   <button class="hbtn" id="soundBtn" type="button">🔊 音ON</button>
   <button class="hbtn" id="menuBtn" type="button">キャラ選択</button>
 </header>
@@ -144,33 +196,40 @@
       </div>
     </div>
     <div id="combo"></div>
+    <div id="stageInfo"></div>
 
     <div id="touch">
-      <div class="tgroup">
-        <button class="tbtn" data-k="left" type="button">◀<small>左</small></button>
-        <button class="tbtn" data-k="right" type="button">▶<small>右</small></button>
-        <button class="tbtn" data-k="crouch" type="button">▼<small>しゃがみ</small></button>
-        <button class="tbtn" data-k="jump" type="button">▲<small>ジャンプ</small></button>
-      </div>
-      <div class="tgroup">
-        <button class="tbtn" data-k="guard" type="button">🛡<small>ガード</small></button>
-        <button class="tbtn atk" data-k="punch" type="button">👊<small>パンチ</small></button>
-        <button class="tbtn atk" data-k="kick" type="button">🦶<small>キック</small></button>
-        <button class="tbtn spc" data-k="special" id="spcBtn" type="button">❄<small>氷弾</small></button>
-      </div>
+      <div class="tcluster" id="touchP1"></div>
+      <div class="tcluster" id="touchP2" style="display:none"></div>
     </div>
 
     <div class="overlay" id="menuOv">
       <h2>ペンギンファイター</h2>
-      <p>使うキャラを選んでね（フラッピーペンギンの選択を引き継ぎます）</p>
+      <div class="modeRow" id="modeRow">
+        <button class="modeBtn sel" data-m="arcade" type="button">🏆 アーケード</button>
+        <button class="modeBtn" data-m="cpu" type="button">👑 ボス対戦</button>
+        <button class="modeBtn" data-m="versus" type="button">👥 2人対戦</button>
+        <button class="modeBtn" data-m="training" type="button">🥋 トレーニング</button>
+      </div>
+      <p id="modeDesc">6キャラを順に倒して、最後にボスペンギン！</p>
+      <div class="selRow" id="selRow" style="display:none">
+        <button class="selBtn sel" data-s="p" type="button">1Pキャラ</button>
+        <button class="selBtn" data-s="c" type="button">2Pキャラ</button>
+      </div>
       <div id="charGrid"></div>
+      <div id="menuMsg"></div>
+      <div class="stageRow" id="stageRow">
+        <button class="stageBtn sel" data-st="aurora" type="button">🌌 オーロラ</button>
+        <button class="stageBtn" data-st="iceberg" type="button">🧊 氷山</button>
+        <button class="stageBtn" data-st="sunset" type="button">🌅 夕焼け海</button>
+      </div>
       <div class="diffRow" id="diffRow">
         <button class="diffBtn" data-d="easy" type="button">かんたん</button>
         <button class="diffBtn sel" data-d="normal" type="button">ふつう</button>
         <button class="diffBtn" data-d="hard" type="button">つよい</button>
       </div>
       <button class="bigBtn" id="startBtn" type="button">FIGHT!</button>
-      <p>←→移動 / ↑ジャンプ / ↓しゃがみ / J:パンチ K:キック L:氷弾 Shift:ガード</p>
+      <div id="menuInfo"></div>
     </div>
 
     <div class="overlay hidden" id="resultOv">
@@ -183,9 +242,11 @@
 </div>
 
 <div id="help">
-  <b>操作方法</b>　キーボード: <b>←→</b>または<b>A/D</b> 移動、<b>↑</b>または<b>W</b> ジャンプ、<b>↓</b>または<b>S</b> しゃがみ、
-  <b>J</b> パンチ、<b>K</b> キック、<b>L</b> 必殺・氷弾（ゲージ半分）、<b>Shift</b>または<b>G</b> ガード。
-  スマホ・タブレットは画面のボタンで操作できます。先に2ラウンド取った方が勝ち！
+  <b>操作方法</b>　1P: <b>A/D</b> 移動、<b>W</b> ジャンプ、<b>S</b> しゃがみ、<b>F</b> パンチ、<b>G</b> キック、
+  <b>H</b> 必殺技（ゲージ半分）、<b>E</b> 投げ、<b>Q</b> 超必殺（ゲージ満タン）、<b>Shift</b> ガード。
+  1人プレイでは <b>←→↑↓</b>＋<b>J/K/L</b>（投げ<b>U</b>・超必殺<b>I</b>）でもOK。空中でパンチ/キックも出せます。<br>
+  <b>2人対戦</b>　2P: <b>←→</b> 移動、<b>↑</b> ジャンプ、<b>↓</b> しゃがみ、<b>,</b> パンチ、<b>.</b> キック、
+  <b>/</b> 必殺技、<b>M</b> 投げ、<b>N</b> 超必殺、<b>右Shift</b> ガード。タッチは左右に分かれます。先に2ラウンド取った方が勝ち！
 </div>
 
 <script>
@@ -202,27 +263,62 @@ var CHARS = [
 var BOSS_CH = { id:"boss", name:"ボスペンギン", r:30, cap:"#1b1030", cap2:"#3d1d63", wing:"#1b1030",
   belly:"#e8dcff", beak:"#ff5f4d", feet:"#ff5f4d", horns:true, boss:true, hMul:1.42 };
 function charById(id){ for (var i=0;i<CHARS.length;i++) if (CHARS[i].id===id) return CHARS[i]; return CHARS[1]; }
+/* price: coin unlock cost (0 = free) / sp: special move / super: super move name */
+var CHAR_META = {
+  oni:    { price:0,  sp:"鬼火弾",     spKind:"fire",  super:"鬼火大爆発" },
+  aochii: { price:0,  sp:"高速連打",   spKind:"dash",  super:"アオチイ百裂拳" },
+  oto:    { price:20, sp:"音符弾",     spKind:"note",  super:"大合唱ウェーブ" },
+  chii:   { price:10, sp:"氷弾3連射",  spKind:"triple",super:"ブリザード乱射" },
+  gold:   { price:40, sp:"金コイン弾", spKind:"coin",  super:"ゴールデン大判" },
+  aurora: { price:60, sp:"オーロラビーム", spKind:"beam", super:"極光オーロラ砲" },
+  boss:   { price:0,  sp:"闇氷弾",     spKind:"dark",  super:"闇の絶対零度" }
+};
+CHARS.forEach(function(c){ Object.assign(c, CHAR_META[c.id]); });
+Object.assign(BOSS_CH, CHAR_META.boss);
 
-/* ---- shared save with Flappy Penguin ---- */
+/* ---- shared save with Flappy Penguin (selChar / unlocked / totalCoins) ---- */
 var SAVE_KEY = "flappyPenguinSaveV1";
-var selChar = "aochii";
-function loadSel(){
-  try {
-    var d = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
-    if (d && typeof d.selChar === "string" && CHARS.some(function(c){return c.id===d.selChar;})) selChar = d.selChar;
-  } catch(e){}
+var selChar = "aochii", selChar2 = "oni";
+var unlocked = ["oni","aochii"], coins = 0;
+function readSave(){
+  try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "{}") || {}; } catch(e){ return {}; }
 }
-function saveSel(){
+function loadSel(){
+  var d = readSave();
+  if (Array.isArray(d.unlocked)) unlocked = d.unlocked.filter(function(id){
+    return CHARS.some(function(c){ return c.id===id; }); });
+  if (unlocked.indexOf("oni") < 0) unlocked.push("oni");
+  if (unlocked.indexOf("aochii") < 0) unlocked.push("aochii");
+  coins = Math.max(0, Math.floor(+d.totalCoins) || 0);
+  if (typeof d.selChar === "string" && unlocked.indexOf(d.selChar) >= 0) selChar = d.selChar;
+  if (typeof d.selChar2 === "string" && unlocked.indexOf(d.selChar2) >= 0) selChar2 = d.selChar2;
+}
+function writeSave(){
   try {
-    var d = {};
-    try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}") || {}; } catch(e){ d = {}; }
-    d.version = 1; d.selChar = selChar;
-    if (!Array.isArray(d.unlocked)) d.unlocked = ["oni","aochii"];
-    if (d.unlocked.indexOf(selChar) < 0) d.unlocked.push(selChar);
+    var d = readSave();
+    d.version = 1; d.selChar = selChar; d.selChar2 = selChar2;
+    d.unlocked = unlocked.slice(); d.totalCoins = coins;
     localStorage.setItem(SAVE_KEY, JSON.stringify(d));
   } catch(e){}
 }
+function saveSel(){ writeSave(); }
 loadSel();
+
+/* ---- fighter records (wins / streak / ranking) ---- */
+var REC_KEY = "penguinFighterRecordsV1";
+var records = { wins:0, losses:0, streak:0, bestStreak:0, arcadeClears:0, byChar:{} };
+function loadRecords(){
+  try {
+    var d = JSON.parse(localStorage.getItem(REC_KEY) || "null");
+    if (d && typeof d === "object"){
+      ["wins","losses","streak","bestStreak","arcadeClears"].forEach(function(k){
+        records[k] = Math.max(0, Math.floor(+d[k]) || 0); });
+      if (d.byChar && typeof d.byChar === "object") records.byChar = d.byChar;
+    }
+  } catch(e){}
+}
+function saveRecords(){ try { localStorage.setItem(REC_KEY, JSON.stringify(records)); } catch(e){} }
+loadRecords();
 
 /* ================= Audio (WebAudio synth) ================= */
 var AC = null, muted = false, bgmTimer = null, bgmStep = 0;
@@ -456,41 +552,89 @@ var DIFFS = {
   hard:   { label:"つよい",   cpuHp:145, dmgMul:1.05, speed:300, think:0.22, aggro:0.82, guardP:0.42, specialP:0.65 }
 };
 var diff = "normal";
+var mode = "arcade"; // arcade | cpu | versus | training
+var stageId = "aurora"; // aurora | iceberg | sunset
+var activeSel = "p"; // which player the char grid edits (versus)
+var arcadeIdx = 0, arcadeOrder = [], dummyMode = "still"; // still | guard | cpu
+var superFlash = null, beams = [], rewarded = false;
 var state = "menu"; // menu | intro | fight | ko | end
 var stateT = 0, round = 1, wins = { p:0, c:0 }, timer = 99, shake = 0, hitstop = 0;
 var particles = [], projectiles = [], floaters = [];
 var combo = { n:0, t:0, side:null };
+var frameDt = 1/60;
+function opponentChar(){
+  if (mode === "versus") return charById(selChar2);
+  if (mode === "arcade") return arcadeIdx < arcadeOrder.length ? charById(arcadeOrder[arcadeIdx]) : BOSS_CH;
+  return BOSS_CH;
+}
+function modeLabel(){
+  if (mode === "arcade") return "🏆 アーケード STAGE " + (arcadeIdx+1) + "/7　" +
+    (arcadeIdx < arcadeOrder.length ? "vs " + opponentChar().name : "FINAL vs 👑ボスペンギン");
+  if (mode === "versus") return "👥 2人対戦";
+  if (mode === "training") return "🥋 トレーニング（体力回復・ゲージ満タン）";
+  return "👑 ボス対戦";
+}
 
-function makeFighter(ch, x, isCpu){
+function makeFighter(ch, x, side){
   var h = 152 * ch.hMul;
+  var hp = 130, dmgMul = 1, speed = 330;
+  if (side === "c" && mode !== "versus"){
+    if (mode === "training"){ hp = 160; dmgMul = DIFFS[diff].dmgMul; speed = DIFFS[diff].speed; }
+    else if (mode === "arcade" && arcadeIdx < arcadeOrder.length){
+      hp = 108 + arcadeIdx*7 + (diff==="hard"?18:diff==="easy"?-14:0);
+      dmgMul = DIFFS[diff].dmgMul * (0.82 + arcadeIdx*0.055);
+      speed = DIFFS[diff].speed - 24 + arcadeIdx*9;
+    } else { hp = DIFFS[diff].cpuHp + (mode==="arcade"?15:0);
+      dmgMul = DIFFS[diff].dmgMul; speed = DIFFS[diff].speed; }
+  }
   return {
-    ch:ch, x:x, y:GROUND, vy:0, vx:0, face:isCpu?-1:1, isCpu:!!isCpu,
+    ch:ch, x:x, y:GROUND, vy:0, vx:0, face:side==="c"?-1:1, side:side,
+    isCpu: side==="c" && mode !== "versus",
     h:h, w:ch.id==="aochii" ? 64 : (ch.boss ? 96 : 72), r:h/2.16,
-    hp:isCpu ? DIFFS[diff].cpuHp : 130, maxHp:isCpu ? DIFFS[diff].cpuHp : 130,
-    gauge: isCpu ? 20 : 30, crouch:false, guard:false, onGround:true,
-    atk:null, atkT:0, atkHitDone:false, stun:0, hurtT:0, walkPh:0,
-    aiT:0, aiMove:0, aiGuardT:0, ko:false
+    hp:hp, maxHp:hp, dmgMul:dmgMul, speed:speed,
+    gauge: mode==="training" && side==="p" ? 100 : (side==="c" ? 20 : 30),
+    crouch:false, guard:false, onGround:true,
+    atk:null, atkT:0, atkHitDone:false, atkHits:0, atkHitT:0, stun:0, hurtT:0, walkPh:0,
+    aiT:0, aiMove:0, aiGuardT:0, ko:false, lastHurtT:-9
   };
 }
-var P = makeFighter(charById(selChar), 270, false);
-var C = makeFighter(BOSS_CH, 690, true);
+var P = makeFighter(charById(selChar), 270, "p");
+var C = makeFighter(BOSS_CH, 690, "c");
 
-var input = { left:false, right:false, jump:false, crouch:false, guard:false };
-var pressed = {}; // edge-triggered attack presses consumed each frame
+var inputP = { left:false, right:false, jump:false, crouch:false, guard:false };
+var inputC = { left:false, right:false, jump:false, crouch:false, guard:false };
+var pressedP = {}, pressedC = {}; // edge-triggered presses consumed each frame
 
 function resetRound(){
-  var pc = charById(selChar);
-  P = makeFighter(pc, 270, false);
-  C = makeFighter(BOSS_CH, 690, true);
-  projectiles = []; particles = []; floaters = [];
+  var pc = charById(selChar), oc = opponentChar();
+  P = makeFighter(pc, 270, "p");
+  C = makeFighter(oc, 690, "c");
+  projectiles = []; particles = []; floaters = []; beams = []; superFlash = null;
   combo = { n:0, t:0, side:null };
   timer = 99; state = "intro"; stateT = 0;
-  document.getElementById("nameL").textContent = pc.name;
+  document.getElementById("nameL").textContent = (mode==="versus"?"1P ":"") + pc.name;
+  document.getElementById("nameR").textContent = (mode==="versus"?"2P ":"") + (oc.boss?"👑 ":"") + oc.name;
+  document.getElementById("stageInfo").textContent = modeLabel();
+  document.body.classList.toggle("versus", mode === "versus");
+  document.getElementById("touchP2").style.display = mode === "versus" ? "" : "none";
+  document.getElementById("dummyBtn").style.display = mode === "training" ? "" : "none";
   syncHud(true);
 }
-function startMatch(){
-  wins = { p:0, c:0 }; round = 1;
+function startMatch(){ // fresh start from menu / rematch button
+  if (mode === "arcade" && state !== "end"){
+    var start = CHARS.findIndex(function(c){ return c.id === selChar; });
+    arcadeOrder = CHARS.map(function(_,i){ return CHARS[(start+1+i)%CHARS.length].id; });
+    arcadeIdx = 0;
+  }
+  wins = { p:0, c:0 }; round = 1; rewarded = false;
   document.getElementById("menuOv").classList.add("hidden");
+  document.getElementById("resultOv").classList.add("hidden");
+  audio(); startBgm();
+  resetRound();
+}
+function nextArcade(){
+  arcadeIdx++;
+  wins = { p:0, c:0 }; round = 1; rewarded = false;
   document.getElementById("resultOv").classList.add("hidden");
   audio(); startBgm();
   resetRound();
@@ -507,43 +651,137 @@ function endRound(winner){ // 'p' | 'c' | 'draw'
 function finishMatch(){
   state = "end"; stopBgm();
   var win = wins.p > wins.c;
-  document.getElementById("resultTitle").textContent = win ? "🏆 YOU WIN!" : "ボスペンギンの勝ち…";
-  document.getElementById("resultSub").textContent = win
-    ? charById(selChar).name + " がボスペンギンに勝った！（" + wins.p + " - " + wins.c + "）"
-    : "くやしい！もう一度チャレンジしよう（" + wins.p + " - " + wins.c + "）";
+  var title, sub, rematch = "もう一度たたかう";
+  if (mode === "versus"){
+    title = win ? "🏆 1P WIN!" : "🏆 2P WIN!";
+    sub = (win ? charById(selChar).name : charById(selChar2).name) + " の勝ち！（" + wins.p + " - " + wins.c + "）";
+  } else if (mode === "arcade" && win && arcadeIdx < 6){
+    title = "STAGE CLEAR!";
+    sub = "次は STAGE " + (arcadeIdx+2) + "：" +
+      (arcadeIdx+1 < arcadeOrder.length ? charById(arcadeOrder[arcadeIdx+1]).name : "👑ボスペンギン") + "！";
+    rematch = "次の相手へ ▶";
+  } else if (mode === "arcade" && win){
+    title = "🏆 CHAMPION!";
+    sub = charById(selChar).name + " がアーケード制覇！コイン+20🪙";
+    rematch = "もう一度アーケード";
+  } else if (mode === "arcade"){
+    title = "GAME OVER…";
+    sub = "STAGE " + (arcadeIdx+1) + " で敗退。同じ相手に再挑戦！";
+    rematch = "再挑戦する";
+  } else {
+    title = win ? "🏆 YOU WIN!" : "ボスペンギンの勝ち…";
+    sub = win ? charById(selChar).name + " がボスペンギンに勝った！（" + wins.p + " - " + wins.c + "）"
+              : "くやしい！もう一度チャレンジしよう（" + wins.p + " - " + wins.c + "）";
+  }
+  if (!rewarded && (mode === "cpu" || mode === "arcade")){
+    rewarded = true;
+    if (win){
+      records.wins++; records.streak++;
+      records.bestStreak = Math.max(records.bestStreak, records.streak);
+      records.byChar[selChar] = (records.byChar[selChar]||0) + 1;
+      var bonus = mode === "arcade" ? (arcadeIdx >= 6 ? 20 : 5) : 3;
+      coins += bonus;
+      if (mode === "arcade" && arcadeIdx >= 6) records.arcadeClears++;
+      sub += "　🪙+" + bonus + "（所持 " + coins + "）";
+    } else { records.losses++; records.streak = 0; }
+    saveRecords(); writeSave();
+  }
+  document.getElementById("resultTitle").textContent = title;
+  document.getElementById("resultSub").textContent = sub;
+  document.getElementById("rematchBtn").textContent = rematch;
   document.getElementById("resultOv").classList.remove("hidden");
   if (win) sfx.win();
+  updateMenuInfo();
 }
 
 /* ================= Combat ================= */
 var ATTACKS = {
   punch:   { dur:0.34, a0:0.1,  a1:0.22, range:104, dmg:6,  stun:0.3,  kb:150, gauge:9 },
   kick:    { dur:0.52, a0:0.2,  a1:0.36, range:128, dmg:11, stun:0.46, kb:300, gauge:13 },
-  special: { dur:0.46, a0:0.22, a1:0.3,  range:0,   dmg:14, stun:0.42, kb:260, gauge:0, cost:50 }
+  throw:   { dur:0.55, a0:0.14, a1:0.24, range:52,  dmg:12, stun:0.55, kb:430, gauge:10 },
+  special: { dur:0.5,  a0:0.2,  a1:0.3,  range:0,   dmg:14, stun:0.42, kb:260, gauge:0, cost:50 },
+  super:   { dur:0.85, a0:0.42, a1:0.55, range:0,   dmg:32, stun:0.7,  kb:520, gauge:0, cost:100 }
 };
 function tryAttack(f, kind){
   if (state !== "fight" || f.atk || f.stun > 0 || f.ko) return false;
+  if ((kind === "throw" || kind === "special" || kind === "super") && !f.onGround) return false;
   var a = ATTACKS[kind];
-  if (kind === "special"){
-    if (f.gauge < a.cost) { if (!f.isCpu) floatText(f.x, f.y - f.h - 26, "ゲージが足りない！", "#7df9ff"); return false; }
+  if (kind === "special" || kind === "super"){
+    if (f.gauge < a.cost){
+      if (f.side === "p" && mode !== "versus")
+        floatText(f.x, f.y - f.h - 26, kind==="super" ? "超必殺はゲージ満タン！" : "ゲージが足りない！", "#7df9ff");
+      return false;
+    }
     f.gauge -= a.cost;
   }
-  f.atk = kind; f.atkT = 0; f.atkHitDone = false; f.guard = false;
-  sfx.swing();
+  f.atk = kind; f.atkT = 0; f.atkHitDone = false; f.atkHits = 0; f.atkHitT = 0; f.guard = false;
+  if (kind === "super"){
+    superFlash = { t:0, text:"超必殺！「" + f.ch.super + "」", side:f.side };
+    hitstop = Math.max(hitstop, 0.38); shake = Math.max(shake, 10);
+    burst(f.x, f.y - f.h*0.6, 36, ["#ffd94d","#e3a6ff","#ffffff","#7df9ff"]);
+    tone(196,0.5,"sawtooth",0.12,784); tone(1047,0.45,"square",0.1,null,0.12);
+  } else sfx.swing();
   return true;
+}
+function spawnSpecial(f){
+  var foe = f.side === "p" ? C : P;
+  var kind = f.ch.spKind, dmgMul = f.dmgMul;
+  var y = f.y - f.h*0.66, x = f.x + f.face*(f.w/2+26);
+  function proj(o){ o.owner = f.side; o.t = 0; projectiles.push(o); }
+  if (kind === "beam"){
+    var inFront = (foe.x - f.x) * f.face > 0 && Math.abs(foe.x - f.x) < 640;
+    beams.push({ x:f.x + f.face*f.w/2, y:y, dir:f.face, t:0, life:0.32, col:"#4dffc3" });
+    sfx.ice();
+    if (inFront && foe.y - foe.h < y + 46 && foe.y > y - 46)
+      applyHit(f, foe, Math.round(15*dmgMul), 0.45, 300, "special");
+    return;
+  }
+  if (kind === "triple"){
+    [-110,0,110].forEach(function(vy,i){
+      proj({ x:x, y:y, vx:f.face*600, vy:vy, kind:"ice", r:15,
+        dmg:Math.round(7*dmgMul) }); });
+  } else if (kind === "fire"){
+    proj({ x:x, y:y, vx:f.face*470, vy:0, kind:"fire", r:27, dmg:Math.round(16*dmgMul) });
+  } else if (kind === "note"){
+    proj({ x:x, y:y, baseY:y, vx:f.face*520, vy:0, kind:"note", r:20, dmg:Math.round(13*dmgMul) });
+  } else if (kind === "coin"){
+    proj({ x:x, y:y, vx:f.face*540, vy:0, kind:"coin", r:23, dmg:Math.round(15*dmgMul) });
+  } else if (kind === "dark"){
+    proj({ x:x, y:y, vx:f.face*500, vy:0, kind:"dark", r:28, dmg:Math.round(16*dmgMul) });
+  } else { // dash handled in updateFighter; fallback ice
+    proj({ x:x, y:y, vx:f.face*560, vy:0, kind:"ice", r:18, dmg:Math.round(14*dmgMul) });
+  }
+  sfx.ice();
+}
+function spawnSuper(f){
+  var foe = f.side === "p" ? C : P;
+  var y = f.y - f.h*0.66, x = f.x + f.face*(f.w/2+34);
+  if (f.ch.spKind === "beam"){
+    beams.push({ x:f.x + f.face*f.w/2, y:y, dir:f.face, t:0, life:0.55, col:"#e3a6ff", big:true });
+    sfx.iceHit(); shake = Math.max(shake, 14);
+    if ((foe.x - f.x) * f.face > 0) applyHit(f, foe, Math.round(34*f.dmgMul), 0.7, 560, "super");
+    return;
+  }
+  var kind = f.ch.spKind === "coin" ? "coin" : f.ch.spKind === "fire" ? "fire"
+    : f.ch.spKind === "note" ? "note" : f.ch.spKind === "dark" ? "dark" : "ice";
+  projectiles.push({ x:x, y:y, baseY:y, vx:f.face*640, vy:0, kind:kind, r:46,
+    owner:f.side, t:0, super:true, dmg:Math.round(32*f.dmgMul) });
+  sfx.ice();
 }
 function bodyBox(f){
   var h = f.crouch && f.onGround ? f.h*0.72 : f.h;
   return { x:f.x - f.w/2, y:f.y - h, w:f.w, h:h };
 }
 function applyHit(att, def, dmg, stun, kb, kind){
-  var guarded = def.guard && def.onGround && !def.atk;
+  var guarded = kind !== "throw" && def.guard && def.onGround && !def.atk;
   var real = guarded ? Math.max(1, Math.round(dmg*0.12)) : dmg;
   def.hp = Math.max(0, def.hp - real);
   def.stun = guarded ? 0.16 : stun;
   def.hurtT = guarded ? 0.08 : 0.22;
   def.vx = att.face * kb * (guarded ? 0.35 : 1);
   if (!guarded && kind === "kick") def.vy = Math.min(def.vy, -240), def.onGround = false;
+  if (!guarded && kind === "throw"){ def.vy = -620; def.onGround = false; }
+  def.lastHurtT = elapsed;
   att.gauge = Math.min(100, att.gauge + (ATTACKS[kind] ? ATTACKS[kind].gauge : 8));
   def.gauge = Math.min(100, def.gauge + 7);
   var hx = def.x - att.face * def.w * 0.4, hy = def.y - def.h * 0.62;
@@ -554,13 +792,20 @@ function applyHit(att, def, dmg, stun, kb, kind){
     floatText(hx, hy-52, "-" + real, "#ffd94d");
     shake = Math.max(shake, kind==="punch" ? 4 : 8);
     hitstop = Math.max(hitstop, kind==="punch" ? 0.03 : 0.055);
-    var side = att.isCpu ? "c" : "p";
+    var side = att.side;
     if (combo.side === side && combo.t > 0) combo.n++; else { combo.n = 1; combo.side = side; }
     combo.t = 1.15;
     if (combo.n >= 2) showCombo(combo.n, side);
   }
   syncHud();
-  if (def.hp <= 0 && state === "fight") endRound(att.isCpu ? "c" : "p");
+  if (def.hp <= 0 && state === "fight"){
+    if (mode === "training"){
+      def.hp = def.maxHp; def.ko = false; def.stun = 0;
+      floatText(def.x, def.y - def.h - 40, "体力回復！", "#8fffc9");
+      burst(def.x, def.y - def.h/2, 26, ["#8fffc9","#ffffff"]);
+      syncHud(true);
+    } else endRound(att.side);
+  }
 }
 function burst(x,y,n,colors){
   for (var i=0;i<n;i++){
@@ -587,7 +832,7 @@ function cpuThink(dt){
   C.aiT -= dt;
   var dist = Math.abs(P.x - C.x);
   // reactive guard against incoming projectile / close attack
-  var danger = projectiles.some(function(pr){ return !pr.fromCpu && Math.abs(pr.x - C.x) < 190; })
+  var danger = projectiles.some(function(pr){ return pr.owner === "p" && Math.abs(pr.x - C.x) < 190; })
     || (P.atk && dist < 170);
   if (danger && C.onGround && !C.atk && Math.random() < (d.guardP + 0.15) * dt * 4) C.aiGuardT = 0.35;
   if (C.aiGuardT > 0){ C.aiGuardT -= dt; C.guard = true; C.aiMove = 0; return; }
@@ -595,6 +840,7 @@ function cpuThink(dt){
   if (C.aiT > 0) return;
   C.aiT = d.think * (0.75 + Math.random()*0.6);
   var r = Math.random();
+  if (C.gauge >= 100 && dist < 560 && r < 0.55) { tryAttack(C, "super"); C.aiMove = 0; return; }
   if (dist > 300){
     if (C.gauge >= 50 && r < d.specialP) { tryAttack(C, "special"); C.aiMove = 0; }
     else if (r < 0.14) { jump(C); C.aiMove = P.x > C.x ? 1 : -1; }
@@ -605,7 +851,8 @@ function cpuThink(dt){
     else if (r < d.aggro + 0.24 && C.gauge >= 50) { tryAttack(C, "special"); C.aiMove = 0; }
     else C.aiMove = 0;
   } else {
-    if (r < d.aggro * 0.62) { tryAttack(C, "punch"); C.aiMove = 0; }
+    if (dist < 105 && r < 0.2) { tryAttack(C, "throw"); C.aiMove = 0; }
+    else if (r < d.aggro * 0.62) { tryAttack(C, "punch"); C.aiMove = 0; }
     else if (r < d.aggro * 0.62 + 0.24) { tryAttack(C, "kick"); C.aiMove = 0; }
     else if (r < d.aggro * 0.62 + 0.36) { C.aiGuardT = 0.4; C.aiMove = 0; }
     else if (r < d.aggro * 0.62 + 0.44) { C.aiMove = P.x > C.x ? -1 : 1; } // step back
@@ -614,7 +861,7 @@ function cpuThink(dt){
   C.crouch = Math.random() < 0.08 && C.onGround && !C.atk;
 }
 function jump(f){
-  if (f.onGround && !f.atk && f.stun <= 0){ f.vy = -1010; f.onGround = false; if (!f.isCpu) sfx.jump(); }
+  if (f.onGround && !f.atk && f.stun <= 0){ f.vy = -1010; f.onGround = false; if (f.side === "p") sfx.jump(); }
 }
 
 /* ================= Update ================= */
@@ -625,20 +872,33 @@ function updateFighter(f, foe, dt){
   if (f.atk){
     var a = ATTACKS[f.atk];
     f.atkT += dt;
-    if (f.atk === "special" && !f.atkHitDone && f.atkT >= a.a0){
-      f.atkHitDone = true;
-      projectiles.push({ x:f.x + f.face*(f.w/2+26), y:f.y - f.h*0.66,
-        vx:f.face*560, fromCpu:f.isCpu, t:0,
-        dmg:Math.round(a.dmg * (f.isCpu ? DIFFS[diff].dmgMul : 1)) });
-      sfx.ice();
-    } else if (f.atk !== "special" && !f.atkHitDone && f.atkT >= a.a0 && f.atkT <= a.a1){
+    var foe2 = f.side === "p" ? C : P;
+    if (f.atk === "special" && f.ch.spKind === "dash"){
+      // Aochii rapid dash: up to 3 hits
+      f.vx = f.face * 640;
+      f.atkHitT -= dt;
+      if (f.atkT > 0.08 && f.atkHits < 3 && f.atkHitT <= 0 &&
+          Math.abs(foe2.x - f.x) < (f.w+foe2.w)/2 + 34 && Math.abs(foe2.y - f.y) < 120){
+        f.atkHits++; f.atkHitT = 0.14;
+        applyHit(f, foe2, Math.round(5*f.dmgMul), 0.2, 170, "punch");
+        burst(foe2.x, foe2.y-foe2.h*0.6, 12, ["#7df9ff","#ffffff","#ffd94d"]);
+      }
+    } else if (f.atk === "special" && !f.atkHitDone && f.atkT >= a.a0){
+      f.atkHitDone = true; spawnSpecial(f);
+    } else if (f.atk === "super" && !f.atkHitDone && f.atkT >= a.a0){
+      f.atkHitDone = true; spawnSuper(f);
+    } else if ((f.atk==="punch"||f.atk==="kick"||f.atk==="throw") &&
+               !f.atkHitDone && f.atkT >= a.a0 && f.atkT <= a.a1){
       var reachX = f.x + f.face * (f.w/2 + a.range * (f.atkT - a.a0) / (a.a1 - a.a0));
-      var fb = bodyBox(foe);
+      var fb = bodyBox(foe2);
       var hitY = f.y - f.h * (f.crouch ? 0.42 : 0.62);
+      if (!f.onGround) hitY = Math.max(fb.y, Math.min(fb.y + fb.h, hitY + f.h*0.55)); // air attack reaches down
       if (reachX > fb.x - 8 && reachX < fb.x + fb.w + 8 && hitY > fb.y - 14 && hitY < fb.y + fb.h){
         f.atkHitDone = true;
-        var dmg = Math.round(a.dmg * (f.isCpu ? DIFFS[diff].dmgMul : 1));
-        applyHit(f, foe, dmg, a.stun, a.kb, f.atk);
+        var airBonus = f.onGround ? 0 : 2;
+        var dmg = Math.round((a.dmg + airBonus) * f.dmgMul);
+        if (!f.onGround) floatText(f.x, f.y - f.h - 18, "空中攻撃!", "#ffd94d");
+        applyHit(f, foe2, dmg, a.stun, a.kb, f.atk);
       }
     }
     if (f.atkT >= a.dur) { f.atk = null; f.atkT = 0; }
@@ -662,7 +922,23 @@ function separate(){
     P.x = Math.max(52, Math.min(W-52, P.x)); C.x = Math.max(52, Math.min(W-52, C.x));
   }
 }
+function controlFighter(f, inp, pr){
+  var canMove = !f.atk && f.stun <= 0;
+  f.guard = canMove && inp.guard && f.onGround;
+  f.crouch = canMove && inp.crouch && f.onGround && !f.guard;
+  if (canMove && !f.guard && !f.crouch){
+    var mv = (inp.right?1:0) - (inp.left?1:0);
+    if (mv !== 0){ f.x += mv * f.speed * frameDt; f.walkPh += frameDt*13; }
+    if (pr.jump) jump(f);
+  }
+  if (pr.punch) tryAttack(f, "punch");
+  if (pr.kick) tryAttack(f, "kick");
+  if (pr.throw) tryAttack(f, "throw");
+  if (pr.special) tryAttack(f, "special");
+  if (pr.super) tryAttack(f, "super");
+}
 function update(dt, t){
+  frameDt = dt;
   stateT += dt;
   shake = Math.max(0, shake - dt*26);
   if (combo.t > 0){ combo.t -= dt; if (combo.t <= 0) document.getElementById("combo").classList.remove("show"); }
@@ -670,6 +946,8 @@ function update(dt, t){
     p.t += dt; p.x += p.vx*dt; p.y += p.vy*dt; p.vy += 620*dt; return p.t < p.life;
   });
   floaters = floaters.filter(function(f){ f.t += dt; f.y -= 56*dt; return f.t < f.life; });
+  beams = beams.filter(function(b){ b.t += dt; return b.t < b.life; });
+  if (superFlash){ superFlash.t += dt; if (superFlash.t > 0.95) superFlash = null; }
   snow.forEach(function(s){ s.y += s.v*dt; s.x += Math.sin(t*1.3+s.p)*14*dt;
     if (s.y > H+6){ s.y = -6; s.x = Math.random()*W; } });
 
@@ -687,35 +965,33 @@ function update(dt, t){
   }
   if (state !== "fight") return;
 
-  timer -= dt;
-  if (timer <= 0){
+  if (mode === "training"){
+    P.gauge = Math.min(100, P.gauge + dt*22);
+    if (C.hp < C.maxHp && elapsed - C.lastHurtT > 2.2) C.hp = Math.min(C.maxHp, C.hp + dt*26);
+    if (P.hp < P.maxHp && elapsed - P.lastHurtT > 2.2) P.hp = Math.min(P.maxHp, P.hp + dt*26);
+  } else timer -= dt;
+  if (mode !== "training" && timer <= 0){
     timer = 0;
     var pf = P.hp/P.maxHp, cf = C.hp/C.maxHp;
     endRound(pf === cf ? "draw" : (pf > cf ? "p" : "c"));
     syncHud(); return;
   }
 
-  /* player control */
-  var canMove = !P.atk && P.stun <= 0;
-  P.guard = canMove && input.guard && P.onGround;
-  P.crouch = canMove && input.crouch && P.onGround && !P.guard;
-  if (canMove && !P.guard && !P.crouch){
-    var mv = (input.right?1:0) - (input.left?1:0);
-    if (mv !== 0){ P.x += mv * 330 * dt; P.walkPh += dt*13; }
-    if (pressed.jump) jump(P);
-  }
-  if (pressed.punch) tryAttack(P, "punch");
-  if (pressed.kick) tryAttack(P, "kick");
-  if (pressed.special) tryAttack(P, "special");
-  pressed = {};
-
-  /* CPU control */
-  if (!C.atk && C.stun <= 0){
+  /* controls (P1 always human; P2 human in versus, AI otherwise) */
+  controlFighter(P, inputP, pressedP);
+  if (mode === "versus") controlFighter(C, inputC, pressedC);
+  else if (mode === "training" && dummyMode !== "cpu"){
+    C.guard = dummyMode === "guard" && C.onGround && !C.atk;
+    C.crouch = false; C.aiMove = 0;
+  } else if (!C.atk && C.stun <= 0){
     cpuThink(dt);
     if (!C.guard && !C.crouch && C.aiMove !== 0){
-      C.x += C.aiMove * DIFFS[diff].speed * dt; C.walkPh += dt*11;
+      C.x += C.aiMove * C.speed * dt; C.walkPh += dt*11;
+      if (!C.onGround && Math.abs(P.x - C.x) < 150 && Math.random() < dt*3)
+        tryAttack(C, Math.random() < 0.5 ? "punch" : "kick"); // air attack
     }
   } else { C.guard = false; }
+  pressedP = {}; pressedC = {};
 
   updateFighter(P, C, dt);
   updateFighter(C, P, dt);
@@ -724,24 +1000,30 @@ function update(dt, t){
   /* projectiles */
   projectiles = projectiles.filter(function(pr){
     pr.t += dt; pr.x += pr.vx * dt;
+    if (pr.kind === "note") pr.y = pr.baseY + Math.sin(pr.t*11) * 52;
+    else if (pr.vy) pr.y += pr.vy * dt;
     if (Math.random() < 0.75) particles.push({ x:pr.x, y:pr.y+(Math.random()-0.5)*22,
       vx:-pr.vx*0.12, vy:(Math.random()-0.5)*50, life:0.35, t:0, r:2.5+Math.random()*3,
-      col:"#aee9ff", ice:true });
-    var def = pr.fromCpu ? P : C, att = pr.fromCpu ? C : P;
-    var fb = bodyBox(def);
-    if (pr.x > fb.x && pr.x < fb.x+fb.w && pr.y > fb.y && pr.y < fb.y+fb.h){
-      applyHit(att, def, pr.dmg, ATTACKS.special.stun, ATTACKS.special.kb, "special");
+      col: pr.kind==="fire" ? "#ffb52e" : pr.kind==="coin" ? "#ffd94d"
+         : pr.kind==="dark" ? "#c77dff" : "#aee9ff", ice:pr.kind==="ice" });
+    var def = pr.owner === "p" ? C : P, att = pr.owner === "p" ? P : C;
+    var fb = bodyBox(def), rr = pr.r || 18;
+    if (pr.x + rr*0.6 > fb.x && pr.x - rr*0.6 < fb.x+fb.w &&
+        pr.y + rr*0.6 > fb.y && pr.y - rr*0.6 < fb.y+fb.h){
+      applyHit(att, def, pr.dmg, pr.super?0.7:ATTACKS.special.stun,
+               pr.super?560:ATTACKS.special.kb, pr.super?"super":"special");
       return false;
     }
-    // projectile clash
     for (var i=0;i<projectiles.length;i++){
       var o = projectiles[i];
-      if (o !== pr && o.fromCpu !== pr.fromCpu && Math.abs(o.x-pr.x) < 34 && Math.abs(o.y-pr.y) < 40){
+      if (o !== pr && o.owner !== pr.owner && Math.abs(o.x-pr.x) < 40 && Math.abs(o.y-pr.y) < 48){
+        if (pr.super && !o.super){ o.x = -9999; burst(o.x, o.y, 16, ["#ffd94d","#ffffff"]); continue; }
+        if (o.super && !pr.super) return false;
         burst(pr.x, pr.y, 20, ["#aee9ff","#ffffff"]); sfx.iceHit();
         o.x = -9999; return false;
       }
     }
-    return pr.x > -40 && pr.x < W+40;
+    return pr.x > -60 && pr.x < W+60 && pr.y > -60 && pr.y < H+60;
   });
   syncHud();
 }
@@ -749,24 +1031,30 @@ function update(dt, t){
 /* ================= Draw ================= */
 function drawBackground(t){
   var sky = ctx.createLinearGradient(0,0,0,H);
-  sky.addColorStop(0,"#061233"); sky.addColorStop(0.55,"#0d2a63"); sky.addColorStop(1,"#1b4a7d");
+  if (stageId === "iceberg"){ sky.addColorStop(0,"#7ec8f7"); sky.addColorStop(0.55,"#bfe9ff"); sky.addColorStop(1,"#e8fbff"); }
+  else if (stageId === "sunset"){ sky.addColorStop(0,"#2b1b5e"); sky.addColorStop(0.45,"#b83a6e"); sky.addColorStop(0.78,"#ff8a3d"); sky.addColorStop(1,"#ffc46b"); }
+  else { sky.addColorStop(0,"#061233"); sky.addColorStop(0.55,"#0d2a63"); sky.addColorStop(1,"#1b4a7d"); }
   ctx.fillStyle = sky; ctx.fillRect(0,0,W,H);
-  stars.forEach(function(s){
+  if (stageId === "aurora") stars.forEach(function(s){
     ctx.globalAlpha = 0.45 + 0.55*Math.abs(Math.sin(t*1.4+s.p));
     ctx.fillStyle = "#eaf6ff"; ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill();
   });
   ctx.globalAlpha = 1;
   // moon
-  var mg = ctx.createRadialGradient(838,84,8,838,84,86);
-  mg.addColorStop(0,"rgba(255,250,220,.95)"); mg.addColorStop(0.32,"rgba(255,246,200,.85)");
-  mg.addColorStop(1,"rgba(255,246,200,0)");
-  ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(838,84,86,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle = "#fff8dc"; ctx.beginPath(); ctx.arc(838,84,30,0,Math.PI*2); ctx.fill();
+  var sunY = stageId === "sunset" ? 356 : 84, sunX = stageId === "sunset" ? 480 : 838;
+  var mg = ctx.createRadialGradient(sunX,sunY,8,sunX,sunY,stageId==="sunset"?190:86);
+  mg.addColorStop(0,"rgba(255,250,220,.95)"); mg.addColorStop(0.32,"rgba(255,214,140,.85)");
+  mg.addColorStop(1,"rgba(255,180,90,0)");
+  ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(sunX,sunY,stageId==="sunset"?190:86,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = stageId==="sunset" ? "#ffd94d" : "#fff8dc";
+  ctx.beginPath(); ctx.arc(sunX,sunY,stageId==="sunset"?54:30,0,Math.PI*2); ctx.fill();
   ctx.fillStyle = "rgba(220,205,160,.6)";
-  ctx.beginPath(); ctx.arc(828,76,6,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(848,94,4.5,0,Math.PI*2); ctx.fill();
+  if (stageId === "aurora"){
+    ctx.beginPath(); ctx.arc(828,76,6,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(848,94,4.5,0,Math.PI*2); ctx.fill();
+  }
   // aurora bands
-  for (var b=0;b<3;b++){
+  for (var b=0;b<(stageId==="aurora"?3:0);b++){
     ctx.save(); ctx.globalCompositeOperation = "lighter";
     var cols = ["rgba(60,255,170,", "rgba(70,200,255,", "rgba(190,110,255,"];
     ctx.beginPath();
@@ -784,7 +1072,7 @@ function drawBackground(t){
     ctx.fillStyle = ag; ctx.fill(); ctx.restore();
   }
   // mountains
-  ctx.fillStyle = "#16356e";
+  ctx.fillStyle = stageId==="iceberg" ? "#a8dcf5" : stageId==="sunset" ? "#4a2560" : "#16356e";
   ctx.beginPath(); ctx.moveTo(0,GROUND);
   [[0,392],[120,300],[235,382],[360,272],[480,378],[610,292],[730,386],[845,306],[960,384],[960,GROUND]]
     .forEach(function(p){ ctx.lineTo(p[0],p[1]); });
@@ -797,7 +1085,9 @@ function drawBackground(t){
   });
   // ice floor
   var fg = ctx.createLinearGradient(0,GROUND,0,H);
-  fg.addColorStop(0,"#cfeeff"); fg.addColorStop(0.25,"#8fd0f2"); fg.addColorStop(1,"#3d7fb8");
+  if (stageId === "sunset"){ fg.addColorStop(0,"#ff9e57"); fg.addColorStop(0.3,"#c95d7a"); fg.addColorStop(1,"#5e2a63"); }
+  else if (stageId === "iceberg"){ fg.addColorStop(0,"#ffffff"); fg.addColorStop(0.3,"#cdeffb"); fg.addColorStop(1,"#7fc4e8"); }
+  else { fg.addColorStop(0,"#cfeeff"); fg.addColorStop(0.25,"#8fd0f2"); fg.addColorStop(1,"#3d7fb8"); }
   ctx.fillStyle = fg; ctx.fillRect(0,GROUND,W,H-GROUND);
   ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(0,GROUND+1); ctx.lineTo(W,GROUND+1); ctx.stroke();
@@ -828,9 +1118,11 @@ function drawFighter(f, t){
   ctx.save();
   ctx.translate(f.x, 0); ctx.scale(f.face, 1); ctx.translate(-f.x, 0);
   var cy = f.y - f.h/2 + (f.crouch && f.onGround ? f.h*0.14 : 0);
-  drawPenguin(ctx, f.ch, f.x, cy, f.r, t + (f.isCpu?2:0), {
+  if (f.atk === "super") { /* aura handled by flash */ }
+  drawPenguin(ctx, f.ch, f.x, cy, f.r, t + (f.side==="c"?2:0), {
     crouch: f.crouch && f.onGround,
-    attack: f.atk, atkT: f.atk ? f.atkT / ATTACKS[f.atk].dur : 0,
+    attack: f.atk==="throw" ? "punch" : f.atk==="super" ? "special" : f.atk,
+    atkT: f.atk ? f.atkT / ATTACKS[f.atk].dur : 0,
     guard: f.guard, hurt: f.hurtT > 0.05, ko: f.ko, walk: f.walkPh
   });
   ctx.restore();
@@ -841,18 +1133,52 @@ function draw(t){
   drawBackground(t);
   drawFighter(C, t);
   drawFighter(P, t);
-  // projectiles (ice shards)
+  // beams (aurora)
+  beams.forEach(function(b){
+    ctx.save(); ctx.globalAlpha = Math.max(0, 1 - b.t/b.life);
+    ctx.shadowColor = b.col; ctx.shadowBlur = 26;
+    var bh = b.big ? 54 : 30;
+    var bg2 = ctx.createLinearGradient(0,b.y-bh,0,b.y+bh);
+    bg2.addColorStop(0,"rgba(255,255,255,0)"); bg2.addColorStop(0.5,b.col); bg2.addColorStop(1,"rgba(255,255,255,0)");
+    ctx.fillStyle = bg2;
+    var bx = b.dir > 0 ? b.x : 0, bw = b.dir > 0 ? W-b.x : b.x;
+    ctx.fillRect(bx, b.y-bh, bw, bh*2);
+    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.fillRect(bx, b.y-4, bw, 8);
+    ctx.restore();
+  });
+  // projectiles
   projectiles.forEach(function(pr){
-    ctx.save(); ctx.translate(pr.x, pr.y); ctx.rotate(pr.vx > 0 ? 0 : Math.PI);
-    ctx.shadowColor = "rgba(140,230,255,.95)"; ctx.shadowBlur = 18;
-    var g = ctx.createLinearGradient(-26,0,26,0);
-    g.addColorStop(0,"rgba(120,210,255,.15)"); g.addColorStop(1,"#eaf9ff");
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.moveTo(30,0); ctx.lineTo(-8,-13); ctx.lineTo(-26,0); ctx.lineTo(-8,13);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,.9)";
-    ctx.beginPath(); ctx.moveTo(30,0); ctx.lineTo(2,-6); ctx.lineTo(-14,0); ctx.lineTo(2,6);
-    ctx.closePath(); ctx.fill();
+    var rr = pr.r || 18;
+    ctx.save(); ctx.translate(pr.x, pr.y);
+    if (pr.kind === "coin"){
+      ctx.rotate(pr.t*10); ctx.shadowColor = "rgba(255,200,40,.95)"; ctx.shadowBlur = 20;
+      var cg = ctx.createRadialGradient(-rr*0.3,-rr*0.3,2,0,0,rr);
+      cg.addColorStop(0,"#fff3a6"); cg.addColorStop(1,"#e8a312");
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(0,0,rr,rr*0.92,0,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = "#b97a00"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(0,0,rr*0.72,rr*0.64,0,0,Math.PI*2); ctx.stroke();
+      ctx.fillStyle = "#b97a00"; ctx.font = "900 " + Math.round(rr*1.05) + "px sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("★",0,1);
+    } else if (pr.kind === "note"){
+      ctx.shadowColor = "rgba(255,150,200,.95)"; ctx.shadowBlur = 18;
+      ctx.fillStyle = "#ff8fb0"; ctx.font = "900 " + Math.round(rr*2.1) + "px sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("♪",0,0);
+    } else if (pr.kind === "fire" || pr.kind === "dark"){
+      ctx.shadowColor = pr.kind==="fire" ? "rgba(255,140,30,.95)" : "rgba(190,90,255,.95)";
+      ctx.shadowBlur = 26;
+      var fg2 = ctx.createRadialGradient(0,0,2,0,0,rr);
+      if (pr.kind==="fire"){ fg2.addColorStop(0,"#fff6c9"); fg2.addColorStop(0.5,"#ffb52e"); fg2.addColorStop(1,"rgba(255,80,20,.15)"); }
+      else { fg2.addColorStop(0,"#f3e2ff"); fg2.addColorStop(0.5,"#a64dff"); fg2.addColorStop(1,"rgba(80,20,160,.15)"); }
+      ctx.fillStyle = fg2; ctx.beginPath(); ctx.arc(0,0,rr,0,Math.PI*2); ctx.fill();
+    } else {
+      ctx.rotate(pr.vx > 0 ? 0 : Math.PI);
+      ctx.shadowColor = "rgba(140,230,255,.95)"; ctx.shadowBlur = 18;
+      var g = ctx.createLinearGradient(-rr*1.4,0,rr*1.4,0);
+      g.addColorStop(0,"rgba(120,210,255,.15)"); g.addColorStop(1,"#eaf9ff");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(rr*1.6,0); ctx.lineTo(-rr*0.45,-rr*0.72);
+      ctx.lineTo(-rr*1.4,0); ctx.lineTo(-rr*0.45,rr*0.72); ctx.closePath(); ctx.fill();
+    }
     ctx.restore();
   });
   // particles
@@ -866,8 +1192,10 @@ function draw(t){
     ctx.restore();
   });
   // snow
-  ctx.fillStyle = "rgba(255,255,255,.85)";
-  snow.forEach(function(s){ ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill(); });
+  if (stageId !== "sunset"){
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    snow.forEach(function(s){ ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill(); });
+  }
   // floaters
   floaters.forEach(function(f){
     ctx.save(); ctx.globalAlpha = Math.max(0, 1 - f.t/f.life);
@@ -887,7 +1215,24 @@ function draw(t){
     msg = (P.hp<=0 || C.hp<=0) ? "K.O.!" : "TIME UP!";
     scale = 1.3 - Math.min(1,stateT/0.25)*0.3;
     if (stateT > 0.9) sub = wins.p>=2||wins.c>=2 ? "" :
-      ((C.ko ? charById(selChar).name : "ボスペンギン") + " のラウンド！");
+      ((C.ko ? (mode==="versus"?"1P ":"")+charById(selChar).name
+              : (mode==="versus"?"2P ":"")+opponentChar().name) + " のラウンド！");
+  }
+  if (superFlash){
+    ctx.save();
+    ctx.fillStyle = "rgba(20,4,50," + (0.45*(1-superFlash.t/0.95)) + ")";
+    ctx.fillRect(0,0,W,H);
+    ctx.translate(W/2, H*0.32);
+    var ss = 0.7 + Math.min(1,superFlash.t/0.18)*0.3; ctx.scale(ss,ss);
+    ctx.font = "900 54px 'Hiragino Maru Gothic ProN',sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.lineWidth = 12; ctx.strokeStyle = "rgba(40,4,70,.92)";
+    ctx.shadowColor = "rgba(227,166,255,.95)"; ctx.shadowBlur = 34;
+    ctx.strokeText(superFlash.text,0,0);
+    var sg = ctx.createLinearGradient(0,-34,0,34);
+    sg.addColorStop(0,"#ffffff"); sg.addColorStop(0.55,"#e3a6ff"); sg.addColorStop(1,"#ff5fb0");
+    ctx.fillStyle = sg; ctx.fillText(superFlash.text,0,0);
+    ctx.restore();
   }
   if (msg){
     ctx.save(); ctx.translate(W/2, H*0.4); ctx.scale(scale,scale);
@@ -918,93 +1263,251 @@ function syncHud(instant){
   if (instant){ $("ghostL").style.width = pf+"%"; $("ghostR").style.width = cf+"%"; }
   else { $("ghostL").style.width = pf+"%"; $("ghostR").style.width = cf+"%"; }
   $("gaugeL").style.width = P.gauge+"%"; $("gaugeR").style.width = C.gauge+"%";
-  $("gaugeL").classList.toggle("full", P.gauge >= 50);
-  $("gaugeR").classList.toggle("full", C.gauge >= 50);
-  $("spcBtn").classList.toggle("ready", P.gauge >= 50);
-  $("timer").textContent = Math.max(0, Math.ceil(timer));
+  $("gaugeL").classList.toggle("full", P.gauge >= 100);
+  $("gaugeR").classList.toggle("full", C.gauge >= 100);
+  var sb = $("spcBtn"); if (sb) sb.classList.toggle("ready", P.gauge >= 50);
+  var ub = $("superBtn"); if (ub) ub.classList.toggle("ready", P.gauge >= 100);
+  var ub2 = $("superBtn2"); if (ub2) ub2.classList.toggle("ready", C.gauge >= 100);
+  $("timer").textContent = mode === "training" ? "∞" : Math.max(0, Math.ceil(timer));
   $("pipsL").textContent = "●".repeat(wins.p) + "○".repeat(Math.max(0,2-wins.p));
   $("pipsR").textContent = "●".repeat(wins.c) + "○".repeat(Math.max(0,2-wins.c));
 }
 
 /* ================= Menu UI ================= */
+var MODE_DESC = {
+  arcade: "6キャラを順に倒して、最後にボスペンギン！勝つとコイン🪙",
+  cpu: "ボスペンギンと真剣勝負！勝つとコイン🪙+3",
+  versus: "同じ画面で2人対戦。キャラは1P/2Pを切り替えて選んでね",
+  training: "ダミーは止まる/ガード/CPUを切替OK。体力回復・ゲージ満タン"
+};
+function updateMenuInfo(){
+  var ranking = CHARS.map(function(c){ return { name:c.name, w:records.byChar[c.id]||0 }; })
+    .filter(function(r){ return r.w > 0; }).sort(function(a,b){ return b.w-a.w; }).slice(0,3);
+  var rankTxt = ranking.length
+    ? "　🏅キャラ別勝利: " + ranking.map(function(r,i){ return (i+1)+"位 "+r.name+" "+r.w+"勝"; }).join(" / ")
+    : "";
+  $("menuInfo").innerHTML =
+    "🪙 コイン <b>" + coins + "</b>（フラッピーと共通）　" +
+    "戦績 <b>" + records.wins + "勝 " + records.losses + "敗</b>　" +
+    "連勝 <b>" + records.streak + "</b>（最高 " + records.bestStreak + "）　" +
+    "アーケード制覇 <b>" + records.arcadeClears + "回</b>" + rankTxt;
+}
 function buildCharGrid(){
   var grid = $("charGrid"); grid.innerHTML = "";
+  var curSel = activeSel === "p" ? selChar : selChar2;
   CHARS.forEach(function(ch){
+    var locked = unlocked.indexOf(ch.id) < 0;
     var b = document.createElement("button");
-    b.type = "button"; b.className = "charCard" + (ch.id===selChar ? " sel" : "");
+    b.type = "button";
+    b.className = "charCard" + (ch.id===curSel ? " sel" : "") + (locked ? " locked" : "");
     var cv = document.createElement("canvas"); cv.width = 140; cv.height = 118;
     var c2 = cv.getContext("2d");
-    var rr = 40 * ch.hMul / 1.02;
-    drawPenguin(c2, ch, 70, 62, rr, 0.6, {});
+    drawPenguin(c2, ch, 70, 62, 40 * ch.hMul / 1.02, 0.6, {});
     var nm = document.createElement("div"); nm.className = "cn"; nm.textContent = ch.name;
-    b.appendChild(cv); b.appendChild(nm);
+    var sp = document.createElement("div"); sp.className = "sp";
+    sp.textContent = "必殺:" + ch.sp;
+    b.appendChild(cv); b.appendChild(nm); b.appendChild(sp);
+    if (locked){
+      var lk = document.createElement("div"); lk.className = "lock";
+      lk.textContent = "🔒 🪙" + ch.price;
+      b.appendChild(lk);
+    }
     b.addEventListener("click", function(){
-      selChar = ch.id; saveSel(); audio(); tone(880,0.1,"triangle",0.07);
-      P = makeFighter(ch, 270, false);
-      $("nameL").textContent = ch.name;
-      buildCharGrid(); syncHud(true);
+      audio();
+      if (locked){
+        if (coins >= ch.price){
+          coins -= ch.price; unlocked.push(ch.id); writeSave();
+          $("menuMsg").textContent = "🎉 " + ch.name + " を解放した！（残り🪙" + coins + "）";
+          tone(784,0.14,"triangle",0.1); tone(1047,0.22,"triangle",0.1,null,0.12);
+        } else {
+          $("menuMsg").textContent = "🪙が足りない… " + ch.name + " は" + ch.price +
+            "枚（所持" + coins + "）。フラッピーや対戦で集めよう！";
+          tone(220,0.18,"square",0.07,160);
+          updateMenuInfo(); return;
+        }
+      } else $("menuMsg").textContent = "";
+      if (activeSel === "p") selChar = ch.id; else selChar2 = ch.id;
+      saveSel(); tone(880,0.1,"triangle",0.07);
+      P = makeFighter(charById(selChar), 270, "p");
+      C = makeFighter(opponentChar(), 690, "c");
+      $("nameL").textContent = charById(selChar).name;
+      $("nameR").textContent = (opponentChar().boss?"👑 ":"") + opponentChar().name;
+      buildCharGrid(); updateMenuInfo(); syncHud(true);
     });
     grid.appendChild(b);
   });
 }
+function refreshMenu(){
+  document.querySelectorAll(".modeBtn").forEach(function(x){
+    x.classList.toggle("sel", x.dataset.m === mode); });
+  document.querySelectorAll(".stageBtn").forEach(function(x){
+    x.classList.toggle("sel", x.dataset.st === stageId); });
+  document.querySelectorAll(".selBtn").forEach(function(x){
+    x.classList.toggle("sel", x.dataset.s === activeSel); });
+  $("modeDesc").textContent = MODE_DESC[mode];
+  $("selRow").style.display = mode === "versus" ? "" : "none";
+  $("diffRow").style.display = (mode === "versus" || mode === "training") ? "none" : "";
+  if (mode !== "versus") activeSel = "p";
+  buildCharGrid(); updateMenuInfo();
+  var ov = $("menuOv"); if (ov) ov.scrollTop = 0;
+}
+$("modeRow").addEventListener("click", function(e){
+  var b = e.target.closest(".modeBtn"); if (!b) return;
+  mode = b.dataset.m; audio(); tone(660,0.09,"triangle",0.07);
+  C = makeFighter(opponentChar(), 690, "c");
+  refreshMenu(); syncHud(true);
+});
+$("stageRow").addEventListener("click", function(e){
+  var b = e.target.closest(".stageBtn"); if (!b) return;
+  stageId = b.dataset.st; audio(); tone(740,0.09,"triangle",0.07); refreshMenu();
+});
+$("selRow").addEventListener("click", function(e){
+  var b = e.target.closest(".selBtn"); if (!b) return;
+  activeSel = b.dataset.s; refreshMenu();
+});
 $("diffRow").addEventListener("click", function(e){
   var b = e.target.closest(".diffBtn"); if (!b) return;
   diff = b.dataset.d;
   document.querySelectorAll(".diffBtn").forEach(function(x){ x.classList.toggle("sel", x===b); });
-  C = makeFighter(BOSS_CH, 690, true); syncHud(true);
+  C = makeFighter(opponentChar(), 690, "c"); syncHud(true);
 });
 $("startBtn").addEventListener("click", startMatch);
-$("rematchBtn").addEventListener("click", startMatch);
-$("toMenuBtn").addEventListener("click", function(){
-  $("resultOv").classList.add("hidden"); $("menuOv").classList.remove("hidden");
-  state = "menu"; buildCharGrid();
+$("rematchBtn").addEventListener("click", function(){
+  if (mode === "arcade" && wins.p > wins.c && arcadeIdx < 6 && state === "end") nextArcade();
+  else if (mode === "arcade" && state === "end"){
+    // retry same opponent (or restart arcade after clear)
+    if (wins.p > wins.c){ state = "menu"; startMatch(); }
+    else { wins = {p:0,c:0}; round = 1; rewarded = false;
+      $("resultOv").classList.add("hidden"); audio(); startBgm(); resetRound(); }
+  } else startMatch();
 });
-$("menuBtn").addEventListener("click", function(){
+function toMenu(){
   state = "menu"; stopBgm();
+  document.body.classList.remove("versus");
+  $("touchP2").style.display = "none";
+  $("dummyBtn").style.display = "none";
+  $("stageInfo").textContent = "";
   $("resultOv").classList.add("hidden"); $("menuOv").classList.remove("hidden");
-  buildCharGrid();
-});
+  loadSel(); loadRecords(); refreshMenu();
+}
+$("toMenuBtn").addEventListener("click", toMenu);
+$("menuBtn").addEventListener("click", toMenu);
 $("soundBtn").addEventListener("click", function(){
   muted = !muted;
   this.textContent = muted ? "🔇 音OFF" : "🔊 音ON";
   if (!muted){ audio(); if (state==="fight") startBgm(); }
 });
+$("fsBtn").addEventListener("click", function(){
+  var el = $("wrap");
+  try {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else {
+      var pr = el.requestFullscreen && el.requestFullscreen();
+      if (pr && pr.catch) pr.catch(function(){});
+      if (screen.orientation && screen.orientation.lock)
+        screen.orientation.lock("landscape").catch(function(){});
+    }
+  } catch(e){}
+});
+$("dummyBtn").addEventListener("click", function(){
+  dummyMode = dummyMode === "still" ? "guard" : dummyMode === "guard" ? "cpu" : "still";
+  this.textContent = "ダミー:" + (dummyMode==="still"?"止まる":dummyMode==="guard"?"ガード":"CPU");
+  $("stageInfo").textContent = modeLabel();
+});
 
-/* ================= Input ================= */
-var KEYMAP = {
-  ArrowLeft:"left", KeyA:"left", ArrowRight:"right", KeyD:"right",
-  ArrowUp:"jump", KeyW:"jump", ArrowDown:"crouch", KeyS:"crouch",
-  ShiftLeft:"guard", ShiftRight:"guard", KeyG:"guard",
-  KeyJ:"punch", KeyZ:"punch", KeyK:"kick", KeyX:"kick", KeyL:"special", KeyC:"special"
+/* ================= Touch controls ================= */
+function buildTouch(){
+  var move = [["left","◀","左"],["right","▶","右"],["crouch","▼","しゃがみ"],["jump","▲","ジャンプ"]];
+  var atk = [["guard","🛡","ガード",""],["punch","👊","パンチ","atk"],["kick","🦶","キック","atk"],
+             ["throw","🤼","投げ","throw"],["special","❄","必殺","spc"],["super","🌟","超必殺","super"]];
+  function group(list, side){
+    var g = document.createElement("div");
+    g.className = "tgroup" + (list === atk ? " atkGroup" : "");
+    list.forEach(function(it){
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "tbtn " + (it[3]||"");
+      b.dataset.k = it[0]; b.dataset.side = side;
+      if (it[0] === "special") b.id = side === "p" ? "spcBtn" : "spcBtn2";
+      if (it[0] === "super") b.id = side === "p" ? "superBtn" : "superBtn2";
+      b.innerHTML = it[1] + "<small>" + it[2] + "</small>";
+      g.appendChild(b);
+    });
+    return g;
+  }
+  var p1 = $("touchP1"), p2 = $("touchP2");
+  p1.innerHTML = ""; p2.innerHTML = "";
+  p1.appendChild(group(move,"p")); p1.appendChild(group(atk,"p"));
+  p2.appendChild(group(move,"c")); p2.appendChild(group(atk,"c"));
+  document.querySelectorAll(".tbtn").forEach(function(b){
+    var k = b.dataset.k, side = b.dataset.side;
+    var inp = side === "p" ? inputP : inputC;
+    function down(e){ e.preventDefault(); audio(); b.classList.add("on");
+      if (k in inp) inp[k] = true;
+      if (side === "p") pressedP[k] = true; else pressedC[k] = true; }
+    function up(e){ e.preventDefault(); b.classList.remove("on");
+      if (k in inp) inp[k] = false; }
+    b.addEventListener("pointerdown", down);
+    b.addEventListener("pointerup", up);
+    b.addEventListener("pointercancel", up);
+    b.addEventListener("pointerleave", up);
+    b.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+  });
+}
+buildTouch();
+
+/* ================= Keyboard ================= */
+var KEYMAP_P = {
+  KeyA:"left", KeyD:"right", KeyW:"jump", KeyS:"crouch", ShiftLeft:"guard",
+  KeyF:"punch", KeyG:"kick", KeyH:"special", KeyE:"throw", KeyQ:"super"
+};
+var KEYMAP_P_SOLO = {
+  ArrowLeft:"left", ArrowRight:"right", ArrowUp:"jump", ArrowDown:"crouch",
+  ShiftRight:"guard", KeyJ:"punch", KeyK:"kick", KeyL:"special", KeyU:"throw", KeyI:"super"
+};
+var KEYMAP_C = {
+  ArrowLeft:"left", ArrowRight:"right", ArrowUp:"jump", ArrowDown:"crouch",
+  ShiftRight:"guard", Comma:"punch", Period:"kick", Slash:"special",
+  KeyM:"throw", KeyN:"super",
+  Numpad4:"left", Numpad6:"right", Numpad8:"jump", Numpad5:"crouch",
+  Numpad1:"punch", Numpad2:"kick", Numpad3:"special", Numpad0:"guard"
 };
 window.addEventListener("keydown", function(e){
-  var k = KEYMAP[e.code]; if (!k) return;
+  if (state === "menu" && (e.code === "Enter" || e.code === "Space")){
+    e.preventDefault(); startMatch(); return;
+  }
+  var kp = KEYMAP_P[e.code] || (mode !== "versus" ? KEYMAP_P_SOLO[e.code] : null);
+  var kc = mode === "versus" ? KEYMAP_C[e.code] : null;
+  if (!kp && !kc) return;
   e.preventDefault(); audio();
   if (e.repeat) return;
-  if (k in input) input[k] = true;
-  pressed[k] = true;
-  if (state === "menu" && (e.code === "Enter" || e.code === "Space")) startMatch();
+  if (kp){ if (kp in inputP) inputP[kp] = true; pressedP[kp] = true; }
+  if (kc){ if (kc in inputC) inputC[kc] = true; pressedC[kc] = true; }
 });
 window.addEventListener("keyup", function(e){
-  var k = KEYMAP[e.code]; if (!k) return;
-  if (k in input) input[k] = false;
-});
-document.querySelectorAll(".tbtn").forEach(function(b){
-  var k = b.dataset.k;
-  function down(e){ e.preventDefault(); audio(); b.classList.add("on");
-    if (k in input) input[k] = true; pressed[k] = true; }
-  function up(e){ e.preventDefault(); b.classList.remove("on");
-    if (k in input) input[k] = false; }
-  b.addEventListener("pointerdown", down);
-  b.addEventListener("pointerup", up);
-  b.addEventListener("pointercancel", up);
-  b.addEventListener("pointerleave", up);
-  b.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+  var kp = KEYMAP_P[e.code] || KEYMAP_P_SOLO[e.code];
+  var kc = KEYMAP_C[e.code];
+  if (kp && kp in inputP) inputP[kp] = false;
+  if (kc && kc in inputC) inputC[kc] = false;
 });
 
+/* ================= Anti-zoom / anti-shrink (iPhone/iPad Safari) ================= */
+["gesturestart","gesturechange","gestureend"].forEach(function(ev){
+  document.addEventListener(ev, function(e){ e.preventDefault(); }, { passive:false });
+});
+document.addEventListener("dblclick", function(e){ e.preventDefault(); }, { passive:false });
+document.addEventListener("touchmove", function(e){
+  if (e.touches.length > 1) { e.preventDefault(); return; } // pinch
+  if (!e.target.closest || !e.target.closest(".overlay")) e.preventDefault(); // no scroll/bounce in game
+}, { passive:false });
+document.addEventListener("wheel", function(e){
+  if (e.ctrlKey) e.preventDefault(); // trackpad pinch zoom
+}, { passive:false });
+document.getElementById("stage").addEventListener("contextmenu", function(e){ e.preventDefault(); });
+
 /* ================= Main loop ================= */
-buildCharGrid();
+refreshMenu();
 $("nameL").textContent = charById(selChar).name;
+$("nameR").textContent = "👑 " + BOSS_CH.name;
 syncHud(true);
 var last = performance.now(), elapsed = 0;
 function frame(now){
@@ -1019,9 +1522,22 @@ requestAnimationFrame(frame);
 /* test hook (headless verification) */
 window.__fighter = {
   get state(){ return state; }, get P(){ return P; }, get C(){ return C; },
-  get wins(){ return wins; }, start: startMatch, press: function(k){ pressed[k]=true; },
+  get wins(){ return wins; }, get mode(){ return mode; },
+  get arcadeIdx(){ return arcadeIdx; }, get coins(){ return coins; },
+  get unlocked(){ return unlocked.slice(); }, get records(){ return records; },
+  get stageId(){ return stageId; }, get projectiles(){ return projectiles; },
+  start: startMatch,
+  setMode: function(m){ mode = m; refreshMenu(); },
+  setStage: function(st){ stageId = st; refreshMenu(); },
+  setChar: function(id){ selChar = id; }, setChar2: function(id){ selChar2 = id; },
+  press: function(k){ pressedP[k]=true; },
+  press2: function(k){ pressedC[k]=true; },
+  hold: function(k,v){ inputP[k]=!!v; }, hold2: function(k,v){ inputC[k]=!!v; },
   setHp: function(p,c){ if(p!=null)P.hp=p; if(c!=null)C.hp=c; syncHud(true); },
-  setGauge: function(v){ P.gauge=v; syncHud(); }
+  setGauge: function(v){ P.gauge=v; syncHud(); },
+  setGauge2: function(v){ C.gauge=v; syncHud(); },
+  setPos: function(px,cx){ if(px!=null)P.x=px; if(cx!=null)C.x=cx; },
+  nextArcade: nextArcade, finishMatch: finishMatch
 };
 </script>
 </body>
