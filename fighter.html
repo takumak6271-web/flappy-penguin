@@ -348,12 +348,83 @@ function noiseHit(dur, vol, delay){
   var g = AC.createGain(); g.gain.value = vol || 0.16;
   src.connect(f); f.connect(g); g.connect(AC.destination); src.start(t0);
 }
+/* Little-bird "pii-pii" chirp for punches (WebAudio synth, no audio files).
+   Two short high peeps that swoop up then down; pitch is randomised each
+   time so rapid punches do not sound monotonous. Respects the SE mute. */
+function peep(f, delay, vol){
+  var t0 = AC.currentTime + (delay || 0), dur = 0.09;
+  var o = AC.createOscillator(), g = AC.createGain();
+  o.type = "sine";
+  o.frequency.setValueAtTime(f * 0.82, t0);
+  o.frequency.exponentialRampToValueAtTime(f * 1.28, t0 + 0.035);
+  o.frequency.exponentialRampToValueAtTime(f * 0.92, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(AC.destination);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+  // faint octave harmonic so it reads as a bird, not a plain beep
+  var o2 = AC.createOscillator(), g2 = AC.createGain();
+  o2.type = "triangle";
+  o2.frequency.setValueAtTime(f * 1.64, t0);
+  o2.frequency.exponentialRampToValueAtTime(f * 2.56, t0 + 0.035);
+  o2.frequency.exponentialRampToValueAtTime(f * 1.84, t0 + dur);
+  g2.gain.setValueAtTime(0.0001, t0);
+  g2.gain.exponentialRampToValueAtTime(vol * 0.22, t0 + 0.01);
+  g2.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o2.connect(g2); g2.connect(AC.destination);
+  o2.start(t0); o2.stop(t0 + dur + 0.02);
+}
+function chirp(vol, bright){
+  if (muted || !audio()) return;
+  var base = (bright ? 2900 : 2500) + Math.random() * 800; // ~2.5-3.7kHz
+  var v = vol || 0.05;
+  peep(base, 0, v);
+  peep(base * (1.04 + Math.random() * 0.18), 0.07, v * 0.9);
+}
+/* Long "piiiii!!!" cry for specials / supers: a high chirp that keeps
+   rising and stretches out, with a fast vibrato so it sounds like a bird
+   really shouting. Special ~0.65s, super ~1.05s and a little louder. */
+function longChirp(isSuper, volScale){
+  if (muted || !audio()) return;
+  var dur = isSuper ? 1.05 : 0.65;
+  var base = (isSuper ? 2800 : 2600) + Math.random() * 600; // ~2.6-3.4kHz
+  var vol = (isSuper ? 0.095 : 0.07) * (volScale || 1);
+  var t0 = AC.currentTime;
+  // vibrato LFO, faded in after the initial rise
+  var lfo = AC.createOscillator(), lfoGain = AC.createGain();
+  lfo.type = "sine"; lfo.frequency.value = isSuper ? 27 : 23;
+  lfoGain.gain.setValueAtTime(0, t0);
+  lfoGain.gain.linearRampToValueAtTime(base * 0.045, t0 + 0.22);
+  lfoGain.gain.linearRampToValueAtTime(base * 0.02, t0 + dur);
+  lfo.connect(lfoGain); lfo.start(t0); lfo.stop(t0 + dur + 0.05);
+  function voice(mult, type, v){
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(base * 0.75 * mult, t0);
+    o.frequency.exponentialRampToValueAtTime(base * 1.35 * mult, t0 + dur * 0.25);
+    o.frequency.exponentialRampToValueAtTime(base * 1.52 * mult, t0 + dur * 0.7);
+    o.frequency.exponentialRampToValueAtTime(base * 1.28 * mult, t0 + dur);
+    var vib = AC.createGain(); vib.gain.value = mult;
+    lfoGain.connect(vib); vib.connect(o.frequency);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(v, t0 + 0.035);
+    g.gain.exponentialRampToValueAtTime(v * 0.72, t0 + dur * 0.7);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(AC.destination);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  voice(1, "sine", vol);
+  voice(2, "triangle", vol * 0.18); // faint octave harmonic
+}
 var sfx = {
   swing: function(){ noiseHit(0.09, 0.05); },
+  chirp: chirp,
+  longChirp: longChirp,
   punch: function(){ noiseHit(0.12, 0.2); tone(160, 0.12, "square", 0.1, 70); },
   kick:  function(){ noiseHit(0.16, 0.26); tone(120, 0.18, "square", 0.13, 55); },
   block: function(){ tone(520, 0.09, "triangle", 0.1, 380); noiseHit(0.06, 0.07); },
-  ice:   function(){ tone(1400, 0.3, "sine", 0.1, 2400); tone(2100, 0.22, "triangle", 0.06, 900, 0.03); },
+  ice:   function(){ tone(1400, 0.3, "sine", 0.055, 2400); tone(2100, 0.22, "triangle", 0.035, 900, 0.03); },
   iceHit:function(){ noiseHit(0.2, 0.22); tone(1800, 0.25, "sine", 0.09, 500); },
   jump:  function(){ tone(340, 0.16, "sine", 0.06, 680); },
   ko:    function(){ tone(392,0.22,"square",0.12); tone(330,0.22,"square",0.12,null,0.2);
@@ -719,7 +790,16 @@ function tryAttack(f, kind){
     superFlash = { t:0, text:"超必殺！「" + f.ch.super + "」", side:f.side };
     hitstop = Math.max(hitstop, 0.38); shake = Math.max(shake, 10);
     burst(f.x, f.y - f.h*0.6, 36, ["#ffd94d","#e3a6ff","#ffffff","#7df9ff"]);
-    tone(196,0.5,"sawtooth",0.12,784); tone(1047,0.45,"square",0.1,null,0.12);
+    tone(196,0.5,"sawtooth",0.07,784); tone(1047,0.45,"square",0.06,null,0.12);
+    sfx.longChirp(true, (f.side === "c" && mode !== "versus") ? 0.8 : 1);
+  } else if (kind === "special"){
+    // long "piiiii!!!" cry is the main special-move sound (CPU a bit softer)
+    sfx.longChirp(false, (f.side === "c" && mode !== "versus") ? 0.8 : 1);
+  } else if (kind === "punch"){
+    // bird chirp on every punch (ground or air, 1P / 2P / CPU; CPU a bit softer)
+    var cpuPunch = f.side === "c" && mode !== "versus";
+    noiseHit(0.07, 0.028);
+    sfx.chirp(cpuPunch ? 0.038 : 0.055, false);
   } else sfx.swing();
   return true;
 }
@@ -788,6 +868,12 @@ function applyHit(att, def, dmg, stun, kb, kind){
   if (guarded){ sfx.block(); burst(hx, hy, 8, ["#7df9ff","#ffffff"]); floatText(hx, hy-44, "ガード!", "#7df9ff"); }
   else {
     if (kind === "special") sfx.iceHit(); else if (kind === "kick") sfx.kick(); else sfx.punch();
+    // a landed punch chirps louder and brighter (not for the dash special,
+    // which also reports kind "punch" but is not a plain punch)
+    if (kind === "punch" && att.atk === "punch"){
+      var cpuHit = att.side === "c" && mode !== "versus";
+      sfx.chirp(cpuHit ? 0.06 : 0.085, true);
+    }
     burst(hx, hy, kind==="punch"?14:24, ["#ffd94d","#ffffff","#aee9ff","#ff8fb0"]);
     floatText(hx, hy-52, "-" + real, "#ffd94d");
     shake = Math.max(shake, kind==="punch" ? 4 : 8);
