@@ -51,6 +51,9 @@
     font-size: 15px; font-weight: 800; color: #bff3ff; text-shadow: 0 2px 8px rgba(0,20,60,.9); display:none; }
   #timerWrap { position:absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; text-align:right;
     font-size: 22px; font-weight: 800; color:#fff; text-shadow: 0 2px 10px rgba(0,20,60,.9); display:none; }
+  #coinBadge { position:absolute; top: max(48px, calc(env(safe-area-inset-top) + 40px)); right:14px;
+    font-size:19px; font-weight:800; color:#ffd94d; text-shadow:0 2px 10px rgba(0,20,60,.9); display:none; }
+  #coinBadge.pop { animation: pop .28s ease; }
   #p2score { position:absolute; top: max(48px, calc(env(safe-area-inset-top) + 40px)); left:14px;
     font-size:15px; font-weight:800; color:#ffd9ec; text-shadow:0 2px 8px rgba(0,20,60,.9); display:none; }
   #banner {
@@ -172,6 +175,7 @@
   }
   .subBtn:active { transform: scale(.96); }
   .hint { margin-top: 12px; font-size: 12.5px; font-weight: 700; color: #8fbce8; line-height: 1.7; }
+  .saveLine { margin-top: 6px; font-size: 12px; font-weight: 800; color: #9fe8c0; }
   .bestLine { margin-top: 10px; font-size: 14px; font-weight: 800; color: #ffe873; text-shadow: 0 2px 10px rgba(255,170,40,.35); }
 
   .resultScore { font-size: clamp(52px, 13vw, 84px); font-weight: 800; line-height: 1.05; color: #fff;
@@ -220,6 +224,7 @@
   <div id="hud">
     <div id="shieldBadge">🛡️ シールド</div>
     <div id="p2score"></div>
+    <div id="coinBadge">🪙 × 0</div>
     <div id="timerWrap">60</div>
     <div id="scoreWrap">
       <div id="score">0</div>
@@ -242,6 +247,7 @@
 
       <div class="secLabel">キャラクター <span class="cnt" id="collectCnt"></span></div>
       <div id="charGrid"></div>
+      <div class="saveLine" id="saveLine">💾 キャラ選択は自動セーブされます</div>
 
       <div class="secLabel">難易度</div>
       <div class="segRow" id="diffRow">
@@ -260,7 +266,7 @@
       <button class="bigBtn" id="startBtn">スタート！</button>
       <div class="bestLine" id="bestLine"></div>
       <button class="subBtn" id="musicBtn" aria-label="音楽のオンオフ" style="margin-top:10px;min-height:40px;font-size:14px;padding:6px 18px;">🎵 音楽：ON</button>
-      <div class="hint" id="menuHint">タップ / クリック / スペース・Wキーでジャンプ<br>🐟 魚を取るとシールドで1回守れるよ</div>
+      <div class="hint" id="menuHint">タップ / クリック / スペース・Wキーでジャンプ<br>🐟 魚を取るとシールドで1回守れるよ<br>🪙 コインを集めよう！ 50点ごとにボスが来るよ</div>
     </div>
   </div>
 
@@ -282,7 +288,7 @@
     <div class="panel">
       <h1 class="title">🎉 ゴール！ 200点達成 🎉</h1>
       <div class="resultScore">200</div>
-      <div class="resultMsg">すごい！南極の王者だ！</div>
+      <div class="resultMsg" id="clearMsg">すごい！南極の王者だ！</div>
       <div class="unlockBox" id="clearUnlockBox"></div>
       <button class="bigBtn" id="continueBtn">まだまだ飛ぶ！</button><br>
       <button class="subBtn" id="clearRetryBtn">もう一回</button>
@@ -324,7 +330,41 @@
   ];
   var unlocked = { oni:true, aochii:true };
   var selChar = "aochii";
-  var best = 0, bestTime = 0;
+  var best = 0, bestTime = 0, totalCoins = 0;
+
+  /* ---------------- Save (localStorage) ---------------- */
+  var SAVE_KEY = "flappyPenguinSaveV1";
+  function saveGame() {
+    try {
+      var ids = CHARS.filter(function(c){ return unlocked[c.id]; }).map(function(c){ return c.id; });
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        version: 1, selChar: selChar, unlocked: ids,
+        best: best, bestTime: bestTime, totalCoins: totalCoins
+      }));
+    } catch (e) { /* storage unavailable (private mode etc.): game still runs */ }
+  }
+  function loadSave() {
+    try {
+      var raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return;
+      var d = JSON.parse(raw);
+      if (!d || typeof d !== "object") return;
+      if (Array.isArray(d.unlocked)) {
+        d.unlocked.forEach(function(id){
+          if (CHARS.some(function(c){ return c.id === id; })) unlocked[id] = true;
+        });
+      }
+      unlocked.oni = true; unlocked.aochii = true; // starters always available
+      if (typeof d.selChar === "string" && unlocked[d.selChar]) selChar = d.selChar;
+      function num(v){ return (typeof v === "number" && isFinite(v) && v > 0) ? Math.floor(v) : 0; }
+      best = num(d.best); bestTime = num(d.bestTime); totalCoins = num(d.totalCoins);
+    } catch (e) { /* corrupted/old data: fall back to defaults */ }
+  }
+  loadSave();
+  function addCoins(n) {
+    coinCount += n; totalCoins += n;
+    saveGame();
+  }
 
   function charById(id){ for (var i=0;i<CHARS.length;i++) if (CHARS[i].id===id) return CHARS[i]; return CHARS[0]; }
 
@@ -460,7 +500,10 @@
     shieldBreak: function(){ tone(1200, .25, "square", .06, 300); },
     unlock: function(){ [523,659,784,1046].forEach(function(f,i){ tone(f,.22,"triangle",.12,null,i*.1); }); },
     clear: function(){ [523,659,784,1046,784,1046,1318].forEach(function(f,i){ tone(f,.3,"triangle",.13,null,i*.13); }); },
-    speed: function(){ tone(440, .18, "square", .05, 880); }
+    speed: function(){ tone(440, .18, "square", .05, 880); },
+    coin: function(){ tone(1318, .09, "square", .07); tone(1760, .22, "square", .07, null, .07); },
+    boss: function(){ [196,196,262,196].forEach(function(f,i){ tone(f,.28,"sawtooth",.1,f*0.94,i*.22); }); },
+    bossOut: function(){ [784,988,1175,1568].forEach(function(f,i){ tone(f,.2,"triangle",.11,null,i*.1); }); }
   };
   function buzz(ms){ if (navigator.vibrate) try { navigator.vibrate(ms); } catch(e){} }
 
@@ -604,14 +647,16 @@
 
   /* ---------------- Game state ---------------- */
   var DIFF = {
-    easy:   { gap: 196, speed: 168, grav: 1450, jump: -395 },
-    normal: { gap: 168, speed: 196, grav: 1550, jump: -410 },
-    hard:   { gap: 144, speed: 228, grav: 1650, jump: -425 }
+    easy:   { gap: 196, speed: 126, grav: 1450, jump: -395 },
+    normal: { gap: 168, speed: 147, grav: 1550, jump: -410 },
+    hard:   { gap: 144, speed: 171, grav: 1650, jump: -425 }
   };
   var diff = "easy", mode = "normal";
   var state = "menu"; // menu | ready | playing | over | clear | paused
   var prevState = "playing";
   var pipes = [], fishes = [], particles = [], trail = [], confetti = [];
+  var coins = [], floaters = [], shards = [], boss = null;
+  var coinCount = 0, bossNextAt = 50;
   var score = 0, score2 = 0, speedMul = 1, elapsed = 0, timeLeft = 60, cleared = false, endless = false;
   var shake = 0, flash = 0, overAt = 0, pipeTimer = 0, worldX = 0;
   var newUnlocks = [];
@@ -628,6 +673,7 @@
 
   function resetRun() {
     pipes = []; fishes = []; particles = []; trail = []; confetti = [];
+    coins = []; floaters = []; shards = []; boss = null; coinCount = 0; bossNextAt = 50;
     score = 0; score2 = 0; speedMul = 1; elapsed = 0; timeLeft = 60;
     cleared = false; endless = false; shake = 0; flash = 0; newUnlocks = [];
     pipeTimer = 1.15; // gentle start: first pipe arrives late
@@ -645,7 +691,7 @@
   var $ = function(id){ return document.getElementById(id); };
   var hud = $("hud"), scoreEl = $("score"), goalBar = $("goalBar"), goalLabel = $("goalLabel"),
       bannerEl = $("banner"), tapHint = $("tapHint"), shieldBadge = $("shieldBadge"),
-      timerWrap = $("timerWrap"), p2score = $("p2score"), toast = $("toast");
+      timerWrap = $("timerWrap"), p2score = $("p2score"), toast = $("toast"), coinBadge = $("coinBadge");
 
   function showOverlay(id) {
     ["menuOv","overOv","clearOv"].forEach(function(o){ $(o).classList.toggle("on", o === id); });
@@ -675,6 +721,8 @@
     timerWrap.style.color = timeLeft <= 10 ? "#ff8f8f" : "#fff";
     p2score.style.display = mode === "vs" ? "block" : "none";
     if (mode === "vs" && bird2) p2score.textContent = "1P " + score + "点 ／ 2P " + score2 + "点";
+    coinBadge.style.display = "block";
+    coinBadge.textContent = "🪙 × " + coinCount;
   }
 
   /* ---------------- Menu build ---------------- */
@@ -712,6 +760,8 @@
         e.stopPropagation(); audio();
         if (!isUn) { showToast("🔒 " + ch.unlock + "点取ると解放されるよ"); tone(300,.15,"sine",.08,200); return; }
         selChar = ch.id; bird = makeBird(ch, 0); bird.y = H * 0.46;
+        saveGame();
+        showToast("💾 「" + ch.name + "」をセーブしました");
         tone(700,.1,"triangle",.08,980);
         buildMenu();
       });
@@ -721,10 +771,11 @@
     var bl = "";
     if (best > 0) bl += "🏆 ベスト " + best + "点";
     if (bestTime > 0) bl += (bl ? "　" : "") + "⏱ タイムアタック " + bestTime + "点";
+    if (totalCoins > 0) bl += (bl ? "　" : "") + "🪙 累計 " + totalCoins + "枚";
     $("bestLine").textContent = bl;
     $("menuHint").innerHTML = mode === "vs"
-      ? "1P：スペース / W / 画面左タップ　2P：↑キー / Enter / 画面右タップ<br>🐟 魚を取るとシールドで1回守れるよ"
-      : "タップ / クリック / スペース・Wキーでジャンプ<br>🐟 魚を取るとシールドで1回守れるよ";
+      ? "1P：スペース / W / 画面左タップ　2P：↑キー / Enter / 画面右タップ<br>🐟 魚を取るとシールドで1回守れるよ<br>🪙 コインを集めよう！ 50点ごとにボスが来るよ"
+      : "タップ / クリック / スペース・Wキーでジャンプ<br>🐟 魚を取るとシールドで1回守れるよ<br>🪙 コインを集めよう！ 50点ごとにボスが来るよ";
   }
   function segWire(rowId, attr, cb) {
     var row = $(rowId);
@@ -770,14 +821,16 @@
     }
   }
   function checkUnlocks(s) {
+    var changed = false;
     CHARS.forEach(function(ch) {
       if (!unlocked[ch.id] && s >= ch.unlock) {
-        unlocked[ch.id] = true; newUnlocks.push(ch);
+        unlocked[ch.id] = true; newUnlocks.push(ch); changed = true;
         sfx.unlock();
         showToast("🎉 新キャラ「" + ch.name + "」解放！");
         spawnParticles(W/2, H*0.4, 42, "rgba(255,217,77,", 240, 1.1, 3.4);
       }
     });
+    if (changed) saveGame();
   }
   function gameOver() {
     state = "over"; overAt = performance.now();
@@ -786,6 +839,7 @@
     checkUnlocks(finalScore);
     if (mode === "time") { if (score > bestTime) bestTime = score; }
     else if (finalScore > best) best = finalScore;
+    saveGame();
     $("overTitle").textContent = mode === "time" ? "タイムアップ！" : "ゲームオーバー";
     $("overScore").textContent = mode === "vs" ? score + " - " + score2 : finalScore;
     var msg;
@@ -793,7 +847,7 @@
     else if (mode === "time") msg = "60秒で " + score + "点！ベスト " + bestTime + "点";
     else if (finalScore >= GOAL) msg = "ゴール達成済み！ベスト " + best + "点";
     else msg = "ゴールまで あと " + (GOAL - finalScore) + "点　ベスト " + best + "点";
-    $("overMsg").textContent = msg;
+    $("overMsg").textContent = msg + "　🪙 コイン " + coinCount + "枚";
     var ub = $("unlockBox");
     if (newUnlocks.length) {
       ub.style.display = "block";
@@ -808,6 +862,7 @@
     sfx.clear(); buzz([60, 60, 60]);
     checkUnlocks(GOAL);
     if (GOAL > best) best = GOAL;
+    saveGame();
     for (var i = 0; i < 160; i++) confetti.push({
       x: Math.random() * W, y: -20 - Math.random() * H * 0.5,
       vx: (Math.random() - 0.5) * 90, vy: 120 + Math.random() * 190,
@@ -820,6 +875,7 @@
       ub.style.display = "block";
       ub.textContent = "🎉 新キャラ解放：" + newUnlocks.map(function(c){ return c.name; }).join("・") + "！";
     } else ub.style.display = "none";
+    $("clearMsg").textContent = "すごい！南極の王者だ！　🪙 コイン " + coinCount + "枚";
     showOverlay("clearOv");
     buildMenu();
   }
@@ -899,6 +955,56 @@
     if (Math.random() < fishChance && score > 1) {
       fishes.push({ x: p.x + p.w/2, y: center + (Math.random() - 0.5) * gap * 0.4, taken: false, ph: Math.random() * 6.28 });
     }
+    // gold coin in/near the gap: reachable, slightly offset from centre
+    if (Math.random() < 0.78) {
+      var cy = center + (Math.random() - 0.5) * gap * 0.55;
+      coins.push({ x: p.x + p.w/2, y: cy, taken: false, ph: Math.random() * 6.28 });
+      if (Math.random() < 0.3) { // occasional 3-coin arc before the pipe
+        coins.push({ x: p.x - 64, y: cy - 26, taken: false, ph: Math.random() * 6.28 });
+        coins.push({ x: p.x - 128, y: cy, taken: false, ph: Math.random() * 6.28 });
+      }
+    }
+  }
+  function spawnBoss() {
+    boss = { x: W + 130, y: H * 0.42, r: 58, t: 0, dur: 12, shootT: 1.6, phase: "enter", ph: Math.random() * 6.28 };
+    banner("⚠️ ボス出現！");
+    sfx.boss(); buzz([70, 50, 70]); shake = Math.max(shake, 6);
+  }
+  function updateBoss(dt, t) {
+    if (!boss) return;
+    boss.t += dt;
+    var targetX = Math.max(W - 120, W * 0.82);
+    if (boss.phase === "enter") {
+      boss.x -= 260 * dt;
+      if (boss.x <= targetX) { boss.x = targetX; boss.phase = "fight"; }
+    } else if (boss.phase === "fight") {
+      boss.x = targetX + Math.sin(t * 0.9 + boss.ph) * 14;
+      boss.y = H * 0.42 + Math.sin(t * 1.15 + boss.ph) * H * 0.2;
+      boss.shootT -= dt;
+      if (boss.shootT <= 0 && bird.alive) {
+        boss.shootT = 1.7;
+        var dx = birdX(bird) - boss.x, dy = bird.y - boss.y;
+        var len = Math.max(1, Math.sqrt(dx*dx + dy*dy)), spd = 185;
+        shards.push({ x: boss.x - boss.r * 0.8, y: boss.y + 8, vx: dx/len*spd, vy: dy/len*spd, rot: Math.atan2(dy, dx) });
+        tone(980, .16, "triangle", .05, 520);
+      }
+      if (boss.t > boss.dur) boss.phase = "leave";
+    } else { // leave
+      boss.x += 300 * dt;
+      boss.y += Math.sin(t * 3) * 60 * dt;
+      if (boss.x > W + 150) {
+        boss = null; shards = [];
+        addCoins(3);
+        banner("🎉 ボス退場！ 🪙+3");
+        sfx.bossOut();
+        floaters.push({ x: W/2, y: H*0.36, text: "🪙 +3", life: 1.2 });
+        updateHUD();
+        return;
+      }
+    }
+    if (boss.phase !== "leave") {
+      boss.y = H * 0.42 + Math.sin(t * 1.15 + boss.ph) * H * 0.2;
+    }
   }
   function hitBird(b) {
     if (b.inv > 0 || !b.alive) return;
@@ -932,8 +1038,11 @@
     var s = isP2 ? score2 : score;
     sfx.score();
     scoreEl.classList.remove("pop"); void scoreEl.offsetWidth; scoreEl.classList.add("pop");
-    if (s % 10 === 0 && s < GOAL) {
-      speedMul = Math.min(1.85, 1 + Math.floor(s / 10) * 0.055);
+    if (s >= bossNextAt && !boss && state === "playing") {
+      bossNextAt += 50;
+      spawnBoss();
+    } else if (s % 10 === 0 && s < GOAL) {
+      speedMul = Math.min(1.55, 1 + Math.floor(s / 10) * 0.04);
       banner("⚡ SPEED UP! " + s + "点");
       sfx.speed();
     } else if (s === 50 || s === 100 || s === 150) {
@@ -990,13 +1099,19 @@
     }
     var sp = curSpeed();
     pipeTimer -= dt;
-    var spacing = Math.max(250, sp * 1.55);
+    var spacing = Math.max(260, sp * 1.72);
     if (pipeTimer <= 0) { spawnPipe(); pipeTimer = spacing / sp; }
 
     pipes.forEach(function(p){ p.x -= sp * dt; });
     fishes.forEach(function(f){ f.x -= sp * dt; });
+    coins.forEach(function(c){ c.x -= sp * dt; });
     pipes = pipes.filter(function(p){ return p.x > -140; });
     fishes = fishes.filter(function(f){ return f.x > -60 && !f.taken; });
+    coins = coins.filter(function(c){ return c.x > -60 && !c.taken; });
+    floaters = floaters.filter(function(f){ f.life -= dt; f.y -= 46 * dt; return f.life > 0; });
+    updateBoss(dt, t);
+    shards.forEach(function(sh){ sh.x += sh.vx * dt; sh.y += sh.vy * dt; });
+    shards = shards.filter(function(sh){ return sh.x > -50 && sh.y > -50 && sh.y < H + 50; });
 
     birds.forEach(function(b, bi) {
       if (!b.alive) { b.deadT += dt; b.y = Math.min(H - groundH() - b.ch.r, b.y + 340 * dt); b.tilt = Math.min(1.4, b.tilt + dt * 3); return; }
@@ -1032,6 +1147,26 @@
           updateHUD();
         }
       });
+      // coins (generous pickup radius)
+      coins.forEach(function(c) {
+        if (!c.taken && Math.abs(c.x - bx) < b.ch.r + 27 && Math.abs(c.y - b.y) < b.ch.r + 27) {
+          c.taken = true; addCoins(1); sfx.coin(); buzz(18);
+          floaters.push({ x: c.x, y: c.y - 24, text: "🪙 +1", life: 0.95 });
+          spawnParticles(c.x, c.y, 18, "rgba(255,217,77,", 170, 0.7, 3);
+          coinBadge.classList.remove("pop"); void coinBadge.offsetWidth; coinBadge.classList.add("pop");
+          updateHUD();
+        }
+      });
+      // boss ice shards + body
+      if (boss && boss.phase === "fight") {
+        for (var si = shards.length - 1; si >= 0; si--) {
+          var sh = shards[si];
+          if (Math.abs(sh.x - bx) < hr + 11 && Math.abs(sh.y - b.y) < hr + 11) {
+            shards.splice(si, 1); hitBird(b); break;
+          }
+        }
+        if (b.alive && Math.abs(boss.x - bx) < boss.r + hr && Math.abs(boss.y - b.y) < boss.r + hr) hitBird(b);
+      }
     });
     trail = trail.filter(function(tr){ tr.life -= dt; tr.x -= sp * dt * 0.92; return tr.life > 0; });
   }
@@ -1221,6 +1356,89 @@
     ctx.beginPath(); ctx.arc(f.x, f.y + bobY, 30 + Math.sin(t * 4 + f.ph) * 4, 0, 6.29); ctx.stroke();
     ctx.restore();
   }
+  function drawCoin(c, t) {
+    var bobY = Math.sin(t * 3.6 + c.ph) * 5;
+    var squeeze = Math.abs(Math.cos(t * 4.2 + c.ph)); // spin
+    ctx.save();
+    ctx.translate(c.x, c.y + bobY);
+    ctx.shadowColor = "rgba(255,205,60,.95)"; ctx.shadowBlur = 20;
+    var g = ctx.createRadialGradient(-4, -5, 2, 0, 0, 16);
+    g.addColorStop(0, "#fff3b0"); g.addColorStop(0.55, "#ffd94d"); g.addColorStop(1, "#e8940a");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(0, 0, Math.max(3.5, 15 * squeeze), 15, 0, 0, 6.29); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(160,95,0,.75)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, Math.max(2, 10.5 * squeeze), 10.5, 0, 0, 6.29); ctx.stroke();
+    if (squeeze > 0.45) {
+      ctx.fillStyle = "#a86a00";
+      ctx.font = "800 13px 'M PLUS Rounded 1c', sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("¥", 0, 1);
+    }
+    ctx.restore();
+  }
+  var BOSS_CH = { id:"boss", name:"ボス", r:58, cap:"#1b1030", cap2:"#3d1d63", wing:"#1b1030",
+    belly:"#e8dcff", beak:"#ff5f4d", feet:"#ff5f4d", horns:true, gravityMul:1, hitMul:1 };
+  function drawBoss(t) {
+    if (!boss) return;
+    // warning stripes while entering
+    if (boss.phase === "enter" && Math.floor(t * 6) % 2 === 0) {
+      ctx.save();
+      ctx.fillStyle = "rgba(255,60,60,.16)"; ctx.fillRect(0, 0, W, H);
+      ctx.font = "800 " + Math.min(46, W * 0.09) + "px 'M PLUS Rounded 1c', sans-serif";
+      ctx.textAlign = "center"; ctx.fillStyle = "#ffdf6b";
+      ctx.shadowColor = "rgba(120,0,0,.9)"; ctx.shadowBlur = 18;
+      ctx.fillText("⚠️ ボス出現！", W/2, H * 0.24);
+      ctx.restore();
+    }
+    // aura
+    var ag = ctx.createRadialGradient(boss.x, boss.y, 20, boss.x, boss.y, boss.r * 2.3);
+    ag.addColorStop(0, "rgba(190,90,255,.4)"); ag.addColorStop(1, "rgba(190,90,255,0)");
+    ctx.fillStyle = ag;
+    ctx.beginPath(); ctx.arc(boss.x, boss.y, boss.r * 2.3, 0, 6.29); ctx.fill();
+    ctx.save();
+    ctx.translate(boss.x * 2, 0); ctx.scale(-1, 1); // face left, toward player
+    drawPenguin(ctx, BOSS_CH, boss.x, boss.y, boss.r, t * 7, Math.sin(t * 1.15 + boss.ph) * 0.14, t);
+    ctx.restore();
+    // crown
+    ctx.save();
+    ctx.translate(boss.x, boss.y - boss.r - 14);
+    ctx.fillStyle = "#ffd94d"; ctx.shadowColor = "rgba(255,205,60,.9)"; ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.moveTo(-24, 10); ctx.lineTo(-24, -12); ctx.lineTo(-12, 0); ctx.lineTo(0, -18);
+    ctx.lineTo(12, 0); ctx.lineTo(24, -12); ctx.lineTo(24, 10); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    // angry brows
+    ctx.save();
+    ctx.strokeStyle = "#ffdf6b"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(boss.x - 34, boss.y - 30); ctx.lineTo(boss.x - 10, boss.y - 18); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(boss.x + 2, boss.y - 20); ctx.lineTo(boss.x + 24, boss.y - 32); ctx.stroke();
+    ctx.restore();
+    // remaining-time bar
+    if (boss.phase === "fight") {
+      var bw = 130, frac = Math.max(0, 1 - boss.t / boss.dur);
+      ctx.save();
+      ctx.fillStyle = "rgba(10,10,40,.6)"; roundRect(boss.x - bw/2, boss.y - boss.r - 44, bw, 11, 6); ctx.fill();
+      ctx.fillStyle = "#c77dff"; roundRect(boss.x - bw/2, boss.y - boss.r - 44, bw * frac, 11, 6); ctx.fill();
+      ctx.font = "800 14px 'M PLUS Rounded 1c', sans-serif"; ctx.textAlign = "center";
+      ctx.fillStyle = "#f3e8ff"; ctx.shadowColor = "rgba(40,0,80,.9)"; ctx.shadowBlur = 6;
+      ctx.fillText("👑 ボスペンギン", boss.x, boss.y - boss.r - 52);
+      ctx.restore();
+    }
+    // ice shards
+    shards.forEach(function(sh) {
+      ctx.save();
+      ctx.translate(sh.x, sh.y); ctx.rotate(sh.rot);
+      ctx.shadowColor = "rgba(160,230,255,.95)"; ctx.shadowBlur = 16;
+      var g = ctx.createLinearGradient(-16, 0, 16, 0);
+      g.addColorStop(0, "rgba(140,220,255,.25)"); g.addColorStop(1, "#eaf9ff");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(17, 0); ctx.lineTo(-12, -7); ctx.lineTo(-6, 0); ctx.lineTo(-12, 7);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    });
+  }
   function drawGround(t) {
     var gh = groundH(), y = H - gh;
     var g = ctx.createLinearGradient(0, y, 0, H);
@@ -1287,7 +1505,9 @@
       ctx.beginPath(); ctx.arc(tr.x, tr.y, tr.r * (tr.life / 0.45), 0, 6.29); ctx.fill();
     });
     pipes.forEach(function(p){ drawPipe(p, t); });
+    coins.forEach(function(c){ if (!c.taken) drawCoin(c, t); });
     fishes.forEach(function(f){ drawFish(f, t); });
+    drawBoss(t);
     drawGround(t);
     if (bird2) drawBirdWithFx(bird2, t);
     drawBirdWithFx(bird, t);
@@ -1295,6 +1515,16 @@
     particles.forEach(function(p) {
       ctx.fillStyle = p.col + Math.max(0, p.life / p.maxLife) + ")";
       ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 6.29); ctx.fill();
+    });
+    // floaters (+1 coin etc.)
+    floaters.forEach(function(f) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, f.life / 0.6);
+      ctx.font = "800 22px 'M PLUS Rounded 1c', sans-serif";
+      ctx.textAlign = "center"; ctx.fillStyle = "#ffd94d";
+      ctx.shadowColor = "rgba(120,70,0,.85)"; ctx.shadowBlur = 10;
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
     });
     // confetti
     confetti.forEach(function(cf) {
