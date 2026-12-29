@@ -65,7 +65,7 @@
     body.versus .tbtn { width:clamp(38px,6.4vw,54px); height:clamp(38px,6.4vw,54px); }
     .overlay { padding-top:6px; gap:5px; }
     .overlay h2 { font-size:22px; }
-    .charCard { width:13.5vw; padding:2px 3px 1px; }
+    .charCard { width:12.2vw; padding:2px 3px 1px; }
     .charCard canvas { height:50px; object-fit:contain; }
     .charCard .sp { min-height:0; font-size:9.5px; }
     .charCard .lock { bottom:22px; font-size:11px; }
@@ -120,7 +120,7 @@
   .overlay p { margin:0; font-size:clamp(12px,2.2vw,16px); opacity:.95; }
   #charGrid { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; max-width:96%; }
   .charCard { background:rgba(16,42,96,.82); border:3px solid rgba(140,210,255,.45); border-radius:14px;
-    padding:5px 6px 3px; cursor:pointer; color:#fff; width:clamp(76px,14.5vw,118px); }
+    padding:5px 6px 3px; cursor:pointer; color:#fff; width:clamp(72px,12.8vw,104px); }
   .charCard canvas { width:100%; height:auto; display:block; }
   .charCard .cn { font-weight:800; font-size:clamp(11px,2vw,15px); }
   .charCard.sel { border-color:#ffd94d; background:rgba(90,64,8,.85);
@@ -211,7 +211,7 @@
         <button class="modeBtn" data-m="versus" type="button">👥 2人対戦</button>
         <button class="modeBtn" data-m="training" type="button">🥋 トレーニング</button>
       </div>
-      <p id="modeDesc">6キャラを順に倒して、最後にボスペンギン！</p>
+      <p id="modeDesc">7キャラを順に倒して、最後にボスペンギン！</p>
       <div class="selRow" id="selRow" style="display:none">
         <button class="selBtn sel" data-s="p" type="button">1Pキャラ</button>
         <button class="selBtn" data-s="c" type="button">2Pキャラ</button>
@@ -257,6 +257,7 @@ var CHARS = [
   { id:"aochii", name:"アオチイ",   r:13, cap:"#1463e8", cap2:"#3f9bff", wing:"#1463e8", belly:"#ffffff", beak:"#ff7a12", feet:"#ff7a12", hMul:0.80 },
   { id:"oto",    name:"オトペン",   r:20, cap:"#5b6b82", cap2:"#93a7bf", wing:"#5b6b82", belly:"#ffffff", beak:"#ffb52e", feet:"#ffb52e", scarf:"#ff5f8f", hMul:1.05 },
   { id:"chii",   name:"チイペン",   r:15, cap:"#7d94b8", cap2:"#b9cde8", wing:"#7d94b8", belly:"#ffffff", beak:"#ffab4a", feet:"#ffab4a", hMul:0.88 },
+  { id:"hatopato", name:"ハトパト", r:16, cap:"#7d8a9c", cap2:"#aeb9c8", wing:"#46536a", belly:"#e3e8ef", beak:"#343a46", feet:"#e23b4e", pigeon:true, hMul:0.94 },
   { id:"gold",   name:"ゴールデン", r:18, cap:"#d98a00", cap2:"#ffd94d", wing:"#e8a312", belly:"#fff6d8", beak:"#ff7a12", feet:"#ff7a12", crown:true, hMul:0.98 },
   { id:"aurora", name:"オーロラ",   r:18, cap:"#0e7d8c", cap2:"#4dffc3", wing:"#123a8c", belly:"#eafff6", beak:"#ffb52e", feet:"#ffb52e", rainbow:true, hMul:0.98 }
 ];
@@ -269,6 +270,7 @@ var CHAR_META = {
   aochii: { price:0,  sp:"高速連打",   spKind:"dash",  super:"アオチイ百裂拳" },
   oto:    { price:20, sp:"音符弾",     spKind:"note",  super:"大合唱ウェーブ" },
   chii:   { price:10, sp:"氷弾3連射",  spKind:"triple",super:"ブリザード乱射" },
+  hatopato:{ price:30, sp:"羽根弾3連射", spKind:"feather", super:"ハトパト大群" },
   gold:   { price:40, sp:"金コイン弾", spKind:"coin",  super:"ゴールデン大判" },
   aurora: { price:60, sp:"オーロラビーム", spKind:"beam", super:"極光オーロラ砲" },
   boss:   { price:0,  sp:"闇氷弾",     spKind:"dark",  super:"闇の絶対零度" }
@@ -474,6 +476,16 @@ function drawPenguin(c, ch, x, y, r, t, pose){
   else if (pose.hurt) c.rotate(-0.16);
   var squash = pose.crouch ? 0.72 : 1 + Math.sin(t*6 + (pose.walk||0)) * 0.02;
   c.scale(1, squash);
+  if (ch.pigeon){ // dark tail feathers fanning out behind (photo: long dark tail)
+    c.save(); c.translate(-r*0.62, r*0.42); c.rotate(0.42);
+    var tailG = c.createLinearGradient(0,0,-r*1.15,0);
+    tailG.addColorStop(0,"#55637a"); tailG.addColorStop(0.72,"#39445a"); tailG.addColorStop(1,"#1d2434");
+    c.fillStyle = tailG;
+    c.beginPath(); c.ellipse(-r*0.52, 0, r*0.62, r*0.21, 0, 0, Math.PI*2); c.fill();
+    c.fillStyle = "rgba(10,14,24,.85)"; // black band near the tip
+    c.beginPath(); c.ellipse(-r*0.98, 0, r*0.13, r*0.18, 0, 0, Math.PI*2); c.fill();
+    c.restore();
+  }
   // body
   c.save();
   c.shadowColor = "rgba(0,10,40,.55)"; c.shadowBlur = r*0.7; c.shadowOffsetY = r*0.3;
@@ -497,6 +509,19 @@ function drawPenguin(c, ch, x, y, r, t, pose){
   c.fillStyle = belG;
   c.beginPath(); c.ellipse(r*0.1,r*0.3,r*0.62,r*0.74,0,0,Math.PI*2); c.fill();
   c.beginPath(); c.ellipse(r*0.22,-r*0.52,r*0.56,r*0.5,0,0,Math.PI*2); c.fill();
+  if (ch.pigeon){ // iridescent green->purple neck (photo's glossy neck), clipped to body
+    c.save();
+    c.beginPath(); c.ellipse(0,0,r*0.92,r*1.08,0,0,Math.PI*2); c.clip();
+    var neckG = c.createLinearGradient(-r*0.25,-r*0.42,r*0.8,r*0.3);
+    neckG.addColorStop(0,"rgba(24,190,140,.92)");
+    neckG.addColorStop(0.52,"rgba(20,150,160,.9)");
+    neckG.addColorStop(1,"rgba(140,70,205,.92)");
+    c.fillStyle = neckG;
+    c.beginPath(); c.ellipse(r*0.3,-r*0.18,r*0.52,r*0.33,-0.32,0,Math.PI*2); c.fill();
+    c.fillStyle = "rgba(255,255,255,.28)";
+    c.beginPath(); c.ellipse(r*0.14,-r*0.3,r*0.3,r*0.14,-0.4,0,Math.PI*2); c.fill();
+    c.restore();
+  }
   // sheen
   var sheen = c.createRadialGradient(-r*0.42,-r*0.95,r*0.05,-r*0.42,-r*0.95,r*0.75);
   sheen.addColorStop(0,"rgba(255,255,255,.55)"); sheen.addColorStop(1,"rgba(255,255,255,0)");
@@ -508,7 +533,7 @@ function drawPenguin(c, ch, x, y, r, t, pose){
   // back wing
   drawWing(c, ch, r, -0.55, 0.05, -0.5 + Math.sin(t*6)*0.25, 1);
   // feet (kick extends front foot)
-  var footR = ch.id === "aochii" ? 0.34 : 0.27;
+  var footR = ch.id === "aochii" ? 0.34 : ch.pigeon ? 0.2 : 0.27;
   var footG = c.createRadialGradient(0,r*1.0,r*0.05,0,r*1.08,r*0.5);
   footG.addColorStop(0,shade(ch.feet,42)); footG.addColorStop(1,shade(ch.feet,-24));
   c.fillStyle = footG;
@@ -520,6 +545,16 @@ function drawPenguin(c, ch, x, y, r, t, pose){
     c.restore();
   } else {
     c.beginPath(); c.ellipse(r*0.38 + step, r*1.1, r*footR*1.25, r*footR*0.8, 0.15, 0, Math.PI*2); c.fill();
+  }
+  if (ch.pigeon){ // red toes (photo's red feet)
+    c.strokeStyle = "#e23b4e"; c.lineWidth = Math.max(1.6,r*0.07); c.lineCap = "round";
+    [[-r*0.32-step, r*1.12],[r*0.38+step, r*1.14]].forEach(function(fp){
+      if (atk === "kick" && fp[0] > 0) return;
+      for (var ti=-1;ti<=1;ti++){
+        c.beginPath(); c.moveTo(fp[0], fp[1]);
+        c.lineTo(fp[0] + r*0.2, fp[1] + ti*r*0.09); c.stroke();
+      }
+    });
   }
   // front wing: punch / special / guard poses
   if (atk === "punch"){
@@ -540,7 +575,15 @@ function drawPenguin(c, ch, x, y, r, t, pose){
   var beakG = c.createRadialGradient(r*0.62,-r*0.5,r*0.05,r*0.72,-r*0.42,r*0.5);
   beakG.addColorStop(0,shade(ch.beak,55)); beakG.addColorStop(1,shade(ch.beak,-22));
   c.fillStyle = beakG;
-  c.beginPath(); c.ellipse(r*0.72,-r*0.42,r*0.34,r*0.24,0.1,0,Math.PI*2); c.fill();
+  if (ch.pigeon){ // small pointed beak with a white cere
+    c.beginPath();
+    c.moveTo(r*0.52,-r*0.56); c.lineTo(r*0.92,-r*0.42); c.lineTo(r*0.54,-r*0.3);
+    c.quadraticCurveTo(r*0.46,-r*0.43,r*0.52,-r*0.56); c.closePath(); c.fill();
+    c.fillStyle = "#f4f6f9";
+    c.beginPath(); c.ellipse(r*0.58,-r*0.5,r*0.09,r*0.06,-0.3,0,Math.PI*2); c.fill();
+  } else {
+    c.beginPath(); c.ellipse(r*0.72,-r*0.42,r*0.34,r*0.24,0.1,0,Math.PI*2); c.fill();
+  }
   // eye (X when KO)
   if (pose.ko){
     c.strokeStyle = "#10131f"; c.lineWidth = Math.max(2,r*0.09); c.lineCap = "round";
@@ -548,13 +591,19 @@ function drawPenguin(c, ch, x, y, r, t, pose){
     c.moveTo(r*0.32,-r*0.74); c.lineTo(r*0.52,-r*0.5);
     c.moveTo(r*0.52,-r*0.74); c.lineTo(r*0.32,-r*0.5); c.stroke();
   } else {
+    if (ch.pigeon){ // orange-red iris ring
+      c.fillStyle = "#e4572e";
+      c.beginPath(); c.arc(r*0.42,-r*0.62,r*0.14,0,Math.PI*2); c.fill();
+    }
     c.fillStyle = "#10131f";
     c.beginPath(); c.ellipse(r*0.42,-r*0.62,r*0.11,r*0.14,0,0,Math.PI*2); c.fill();
     c.fillStyle = "rgba(255,255,255,.95)";
     c.beginPath(); c.arc(r*0.46,-r*0.68,r*0.045,0,Math.PI*2); c.fill();
   }
-  c.fillStyle = "rgba(255,150,170,.5)";
-  c.beginPath(); c.ellipse(r*0.3,-r*0.34,r*0.17,r*0.11,0,0,Math.PI*2); c.fill();
+  if (!ch.pigeon){
+    c.fillStyle = "rgba(255,150,170,.5)";
+    c.beginPath(); c.ellipse(r*0.3,-r*0.34,r*0.17,r*0.11,0,0,Math.PI*2); c.fill();
+  }
   // accessories
   if (ch.horns){
     c.fillStyle = "#ffcf5e";
@@ -606,6 +655,22 @@ function drawWing(c, ch, r, ox, oy, rot, scale){
   c.shadowColor = "rgba(0,10,40,.4)"; c.shadowBlur = r*0.3; c.shadowOffsetY = r*0.1;
   c.beginPath(); c.ellipse(-r*0.42,r*0.12,r*0.55,r*0.24,0.45,0,Math.PI*2); c.fill();
   c.shadowBlur = 0;
+  if (ch.pigeon){ // black-and-white mottled wing (photo's speckled wing), clipped to wing
+    c.save();
+    c.beginPath(); c.ellipse(-r*0.42,r*0.12,r*0.55,r*0.24,0.45,0,Math.PI*2); c.clip();
+    var spots = [[-0.78,-0.02,0.1,1],[-0.66,0.14,0.12,0],[-0.58,-0.08,0.09,1],[-0.5,0.2,0.11,1],
+      [-0.44,0.0,0.13,0],[-0.36,0.24,0.09,0],[-0.3,0.06,0.1,1],[-0.22,0.22,0.11,1],
+      [-0.16,0.02,0.09,0],[-0.7,0.28,0.09,1],[-0.52,0.34,0.1,0],[-0.28,0.36,0.09,1],
+      [-0.86,0.16,0.09,0],[-0.1,0.18,0.08,1],[-0.62,-0.14,0.08,0],[-0.34,-0.1,0.09,1]];
+    spots.forEach(function(s){
+      c.fillStyle = s[3] ? "rgba(245,248,252,.95)" : "rgba(18,24,38,.92)";
+      c.beginPath(); c.ellipse(r*s[0], r*s[1], r*s[2], r*s[2]*0.62, 0.45, 0, Math.PI*2); c.fill();
+    });
+    c.strokeStyle = "rgba(12,16,28,.9)"; c.lineWidth = Math.max(2,r*0.09); c.lineCap = "round";
+    c.beginPath(); c.moveTo(-r*0.82,r*0.3); c.lineTo(-r*0.14,r*0.02); c.stroke(); // wing bars
+    c.beginPath(); c.moveTo(-r*0.74,r*0.44); c.lineTo(-r*0.08,r*0.16); c.stroke();
+    c.restore();
+  }
   c.fillStyle = "rgba(255,255,255,.85)";
   c.beginPath(); c.ellipse(-r*0.5,r*0.3,r*0.42,r*0.1,0.45,0,Math.PI*2); c.fill();
   c.restore();
@@ -639,7 +704,7 @@ function opponentChar(){
   return BOSS_CH;
 }
 function modeLabel(){
-  if (mode === "arcade") return "🏆 アーケード STAGE " + (arcadeIdx+1) + "/7　" +
+  if (mode === "arcade") return "🏆 アーケード STAGE " + (arcadeIdx+1) + "/" + (CHARS.length+1) + "　" +
     (arcadeIdx < arcadeOrder.length ? "vs " + opponentChar().name : "FINAL vs 👑ボスペンギン");
   if (mode === "versus") return "👥 2人対戦";
   if (mode === "training") return "🥋 トレーニング（体力回復・ゲージ満タン）";
@@ -726,7 +791,7 @@ function finishMatch(){
   if (mode === "versus"){
     title = win ? "🏆 1P WIN!" : "🏆 2P WIN!";
     sub = (win ? charById(selChar).name : charById(selChar2).name) + " の勝ち！（" + wins.p + " - " + wins.c + "）";
-  } else if (mode === "arcade" && win && arcadeIdx < 6){
+  } else if (mode === "arcade" && win && arcadeIdx < CHARS.length){
     title = "STAGE CLEAR!";
     sub = "次は STAGE " + (arcadeIdx+2) + "：" +
       (arcadeIdx+1 < arcadeOrder.length ? charById(arcadeOrder[arcadeIdx+1]).name : "👑ボスペンギン") + "！";
@@ -750,9 +815,9 @@ function finishMatch(){
       records.wins++; records.streak++;
       records.bestStreak = Math.max(records.bestStreak, records.streak);
       records.byChar[selChar] = (records.byChar[selChar]||0) + 1;
-      var bonus = mode === "arcade" ? (arcadeIdx >= 6 ? 20 : 5) : 3;
+      var bonus = mode === "arcade" ? (arcadeIdx >= CHARS.length ? 20 : 5) : 3;
       coins += bonus;
-      if (mode === "arcade" && arcadeIdx >= 6) records.arcadeClears++;
+      if (mode === "arcade" && arcadeIdx >= CHARS.length) records.arcadeClears++;
       sub += "　🪙+" + bonus + "（所持 " + coins + "）";
     } else { records.losses++; records.streak = 0; }
     saveRecords(); writeSave();
@@ -828,10 +893,14 @@ function spawnSpecial(f){
     proj({ x:x, y:y, vx:f.face*540, vy:0, kind:"coin", r:23, dmg:Math.round(15*dmgMul) });
   } else if (kind === "dark"){
     proj({ x:x, y:y, vx:f.face*500, vy:0, kind:"dark", r:28, dmg:Math.round(16*dmgMul) });
+  } else if (kind === "feather"){ // Hatopato: 3-way feather shot
+    [-150,0,150].forEach(function(vy){
+      proj({ x:x, y:y, vx:f.face*610, vy:vy, kind:"feather", r:16,
+        dmg:Math.round(6*dmgMul) }); });
   } else { // dash handled in updateFighter; fallback ice
     proj({ x:x, y:y, vx:f.face*560, vy:0, kind:"ice", r:18, dmg:Math.round(14*dmgMul) });
   }
-  sfx.ice();
+  if (kind === "feather") noiseHit(0.2, 0.09); else sfx.ice();
 }
 function spawnSuper(f){
   var foe = f.side === "p" ? C : P;
@@ -843,7 +912,8 @@ function spawnSuper(f){
     return;
   }
   var kind = f.ch.spKind === "coin" ? "coin" : f.ch.spKind === "fire" ? "fire"
-    : f.ch.spKind === "note" ? "note" : f.ch.spKind === "dark" ? "dark" : "ice";
+    : f.ch.spKind === "note" ? "note" : f.ch.spKind === "dark" ? "dark"
+    : f.ch.spKind === "feather" ? "feather" : "ice";
   projectiles.push({ x:x, y:y, baseY:y, vx:f.face*640, vy:0, kind:kind, r:46,
     owner:f.side, t:0, super:true, dmg:Math.round(32*f.dmgMul) });
   sfx.ice();
@@ -1091,7 +1161,8 @@ function update(dt, t){
     if (Math.random() < 0.75) particles.push({ x:pr.x, y:pr.y+(Math.random()-0.5)*22,
       vx:-pr.vx*0.12, vy:(Math.random()-0.5)*50, life:0.35, t:0, r:2.5+Math.random()*3,
       col: pr.kind==="fire" ? "#ffb52e" : pr.kind==="coin" ? "#ffd94d"
-         : pr.kind==="dark" ? "#c77dff" : "#aee9ff", ice:pr.kind==="ice" });
+         : pr.kind==="dark" ? "#c77dff" : pr.kind==="feather" ? "#d7dee9" : "#aee9ff",
+      ice:pr.kind==="ice" });
     var def = pr.owner === "p" ? C : P, att = pr.owner === "p" ? P : C;
     var fb = bodyBox(def), rr = pr.r || 18;
     if (pr.x + rr*0.6 > fb.x && pr.x - rr*0.6 < fb.x+fb.w &&
@@ -1245,6 +1316,54 @@ function draw(t){
       ctx.beginPath(); ctx.ellipse(0,0,rr*0.72,rr*0.64,0,0,Math.PI*2); ctx.stroke();
       ctx.fillStyle = "#b97a00"; ctx.font = "900 " + Math.round(rr*1.05) + "px sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("★",0,1);
+    } else if (pr.kind === "feather" && pr.super){ // Hatopato flock super
+      ctx.shadowColor = "rgba(120,230,200,.9)"; ctx.shadowBlur = 22;
+      var dir = pr.vx >= 0 ? 1 : -1;
+      [[0,0,1],[-34,-30,0.78],[-38,26,0.82],[-72,-8,0.66],[6,-42,0.6],[4,40,0.62]].forEach(function(bd,i){
+        ctx.save(); ctx.translate(dir*bd[0], bd[1] + Math.sin(pr.t*16+i*1.7)*5);
+        ctx.scale(dir*bd[2], bd[2]);
+        ctx.fillStyle = "#39445a"; // tail
+        ctx.beginPath(); ctx.ellipse(-24,4,15,5,0.35,0,Math.PI*2); ctx.fill();
+        var bg3 = ctx.createLinearGradient(-16,-16,16,16);
+        bg3.addColorStop(0,"#aeb9c8"); bg3.addColorStop(1,"#6d7c92");
+        ctx.fillStyle = bg3; // grey body
+        ctx.beginPath(); ctx.ellipse(0,0,19,15,0,0,Math.PI*2); ctx.fill();
+        var ng = ctx.createLinearGradient(2,-10,16,8); // green->purple neck
+        ng.addColorStop(0,"rgba(24,190,140,.95)"); ng.addColorStop(1,"rgba(140,70,205,.95)");
+        ctx.fillStyle = ng;
+        ctx.beginPath(); ctx.ellipse(11,-4,9,8,-0.3,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#eef1f6"; // mottled wing, flapping
+        ctx.save(); ctx.translate(-3,-4); ctx.rotate(-0.5+Math.sin(pr.t*22+i*2)*0.55);
+        ctx.beginPath(); ctx.ellipse(-11,0,14,5.5,0.3,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#222b3d";
+        ctx.beginPath(); ctx.ellipse(-15,1,6,3,0.3,0,Math.PI*2); ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = "#343a46"; // small beak
+        ctx.beginPath(); ctx.moveTo(17,-7); ctx.lineTo(26,-4); ctx.lineTo(17,-1); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#10131f";
+        ctx.beginPath(); ctx.arc(12,-7,2.6,0,Math.PI*2); ctx.fill();
+        ctx.strokeStyle = "#e23b4e"; ctx.lineWidth = 2.4; ctx.lineCap = "round"; // red feet
+        ctx.beginPath(); ctx.moveTo(-3,13); ctx.lineTo(-5,19); ctx.moveTo(5,13); ctx.lineTo(7,19); ctx.stroke();
+        ctx.restore();
+      });
+    } else if (pr.kind === "feather"){
+      ctx.rotate(Math.atan2(pr.vy||0, pr.vx));
+      ctx.shadowColor = "rgba(200,220,240,.9)"; ctx.shadowBlur = 12;
+      var fg3 = ctx.createLinearGradient(-rr*1.3,0,rr*1.3,0);
+      fg3.addColorStop(0,"#8b99ad"); fg3.addColorStop(0.55,"#eef1f6"); fg3.addColorStop(1,"#ffffff");
+      ctx.fillStyle = fg3;
+      ctx.beginPath();
+      ctx.moveTo(rr*1.35,0);
+      ctx.quadraticCurveTo(rr*0.2,-rr*0.62,-rr*1.25,-rr*0.18);
+      ctx.quadraticCurveTo(-rr*0.5,0,-rr*1.25,rr*0.18);
+      ctx.quadraticCurveTo(rr*0.2,rr*0.62,rr*1.35,0);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(24,32,48,.85)"; // dark mottled spots
+      [[-0.55,-0.14,0.17],[-0.05,0.16,0.15],[0.45,-0.1,0.13]].forEach(function(s){
+        ctx.beginPath(); ctx.ellipse(rr*s[0],rr*s[1],rr*s[2],rr*s[2]*0.6,0.3,0,Math.PI*2); ctx.fill();
+      });
+      ctx.strokeStyle = "#7d8a9c"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-rr*1.45,0); ctx.lineTo(rr*1.3,0); ctx.stroke();
     } else if (pr.kind === "note"){
       ctx.shadowColor = "rgba(255,150,200,.95)"; ctx.shadowBlur = 18;
       ctx.fillStyle = "#ff8fb0"; ctx.font = "900 " + Math.round(rr*2.1) + "px sans-serif";
@@ -1361,7 +1480,7 @@ function syncHud(instant){
 
 /* ================= Menu UI ================= */
 var MODE_DESC = {
-  arcade: "6キャラを順に倒して、最後にボスペンギン！勝つとコイン🪙",
+  arcade: "7キャラを順に倒して、最後にボスペンギン！勝つとコイン🪙",
   cpu: "ボスペンギンと真剣勝負！勝つとコイン🪙+3",
   versus: "同じ画面で2人対戦。キャラは1P/2Pを切り替えて選んでね",
   training: "ダミーは止まる/ガード/CPUを切替OK。体力回復・ゲージ満タン"
@@ -1459,7 +1578,7 @@ $("diffRow").addEventListener("click", function(e){
 });
 $("startBtn").addEventListener("click", startMatch);
 $("rematchBtn").addEventListener("click", function(){
-  if (mode === "arcade" && wins.p > wins.c && arcadeIdx < 6 && state === "end") nextArcade();
+  if (mode === "arcade" && wins.p > wins.c && arcadeIdx < CHARS.length && state === "end") nextArcade();
   else if (mode === "arcade" && state === "end"){
     // retry same opponent (or restart arcade after clear)
     if (wins.p > wins.c){ state = "menu"; startMatch(); }
@@ -1612,6 +1731,9 @@ window.__fighter = {
   get arcadeIdx(){ return arcadeIdx; }, get coins(){ return coins; },
   get unlocked(){ return unlocked.slice(); }, get records(){ return records; },
   get stageId(){ return stageId; }, get projectiles(){ return projectiles; },
+  get selChar(){ return selChar; }, get selChar2(){ return selChar2; },
+  get arcadeOrder(){ return arcadeOrder.slice(); },
+  get chars(){ return CHARS.map(function(c){ return { id:c.id, name:c.name, price:c.price, sp:c.sp, super:c.super }; }); },
   start: startMatch,
   setMode: function(m){ mode = m; refreshMenu(); },
   setStage: function(st){ stageId = st; refreshMenu(); },
